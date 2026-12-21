@@ -31,13 +31,22 @@ jobs:
         runs-on: macos-15-intel
         steps:
             - uses: actions/checkout@v7
-            - name: prerequisites
+            - uses: conda-incubator/setup-miniconda@v4
+              with:
+                miniforge-version: latest
+                activate-environment: blast-test
+                channels: conda-forge,bioconda
+                channel-priority: strict
+                conda-remove-defaults: true
+            - name: Install BLAST+
+              shell: bash -el {0}
               run: |
-                /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/master/install.sh)"
-                brew install blast
+                conda install --yes blast
+                tblastn -version
             - name: make
               run: make
             - name: test
+              shell: bash -el {0}
               run: ./test_stxtyper.sh
             - name: Upload artifacts on failure
               uses: actions/upload-artifact@v7
