@@ -1,8 +1,9 @@
-version: 2
+version: 3
 updates:
   # Maintain GitHub Actions dependencies
   - package-ecosystem: "github-actions"
     directory: "/"
+    target-branch: dev
     schedule:
       interval: "monthly"
     open-pull-requests-limit: 5
