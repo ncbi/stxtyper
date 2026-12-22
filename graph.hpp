@@ -120,17 +120,34 @@ struct DiGraph : Root
 
     Node* getDisjointCluster ()
       { return static_cast <Node*> (DisjointCluster::getDisjointCluster ()); }
-  	void attach (DiGraph &graph_arg);
+  	void attach (DiGraph &graph_arg,
+  	             bool qc_arcs = true);
       // Requires: !graph; no Arc's
       // Invokes: graph_arg.nodes.push_back(this)
       // Time: O(1)
+    void detach (bool qc_arcs = true);
+      // Opposite to attach()
+      // Output: graph = nullptr
+      // Requires: No Arc's
+      // Invokes: list::erase()
+    void moveTo (DiGraph &other)
+      { if (& other == graph)
+          return;
+        detach (false);
+        attach (other, false);
+      }        
 		virtual string getHumanName () const
 		  { return getName (); }
 		virtual string getLeafName () const
 		  { return getName (); }
-    bool isIncident (const Node* n,
-                     bool out) const;
-      // Return: n is among arcs[out]->node[out]
+		bool isLeaf () const
+		  { return arcs [false]. empty (); }
+		bool isRoot () const
+		  { return arcs [true]. empty (); }
+    const DiGraph::Arc* incident (const Node* n,
+                                  bool out) const;
+      // Return: start = this, end = n (or the other way around)
+      //         may be nullptr
     bool isIncidentExcept (const Node* n,
                            bool out) const;
     size_t getDegree () const
@@ -175,10 +192,6 @@ struct DiGraph : Root
       // Time: O(n + m log n) for all nodes
     void isolate ();
       // Make degree = 0
-    void detach ();
-      // Output: graph = nullptr
-      // Requires: No Arc's
-      // Invokes: list::erase()
     Node* copyGraph (bool out,
                      Node2Node &node2node) const;
   };
@@ -222,6 +235,7 @@ struct DiGraph : Root
    ~Arc ();
       // Remove this from node->graph
       // Time: O(1)
+    void qc () const override;
 
 
     virtual void saveContent (ostream &/*os*/) const 
@@ -237,6 +251,10 @@ struct DiGraph : Root
       // Preserves the ordering of node[!out]->arcs[out]
     bool selfLoop () const
       { return node [false] == node [true]; }
+    bool attached () const
+      { return    node [false] -> graph
+               && node [true]  -> graph;
+      }
   };
 
 
@@ -354,8 +372,6 @@ struct Tree : DiGraph
   public:
 	  const Tree& getTree () const
   	  { return * static_cast <const Tree*> (graph); }
-		bool isLeaf () const
-		  { return arcs [false]. empty (); }
 		virtual bool isLeafType () const
 		  { return isLeaf (); }
 		virtual bool isInteriorType () const
@@ -652,6 +668,7 @@ struct Tree : DiGraph
   struct LcaBuffer
   { VectorPtr<TreeNode> vec1;
   	VectorPtr<TreeNode> vec2;
+  	// != nullptr, distinct
   	void clear ()  
   	  { vec1. clear (); vec2. clear (); }
   };
@@ -673,7 +690,7 @@ struct Tree : DiGraph
 									                     const TreeNode* &lca,
 								                       LcaBuffer &buf);
     // Return: reference to buf (buf.vec1 or buf.vec2)
-    // Input: ca: may be nullptr
+    // Input: ca: a common ancestor of *n1 and *n2, may be nullptr
     // Output: path: sequential arcs on the path from n1 to n2 or reversed, distinct, !nullptr
     //         lca: !nullptr
     // Requires: ca is the common ancestor of n1 and n2
@@ -721,29 +738,60 @@ public:
 
 
 
-struct TopologicalSort : Root
-// Usage: 
-//   while (Node* n = ts.getFront ())  ...
-// Time: O(graph.n + graph.m)
-{
-	DiGraph &graph;
-	const bool out;
-private:
-	VectorPtr<DiGraph::Node> order;
-	size_t index {0};
-	  // <= order.size()
-public:
-	
-	
-	TopologicalSort (DiGraph &graph_arg,
-	                 bool out_arg);
-	  
-	  
-	const DiGraph::Node* getFront ();
-		// delete Arc's of graph
-		// graph is DAG <=> all Arc's are delete'd, all Node's are returned
-};
+template <typename T> 
+  struct TypeNode : DiGraph::Node
+  {
+    const T* t {nullptr};
 
+    
+    TypeNode (DiGraph &graph_arg,
+              const T* t_arg)
+      : Node (graph_arg)
+      , t (t_arg)
+			{}
+    TypeNode (const TypeNode &other)
+      : Node (other)
+      , t (other. t)
+      {}
+  };
+
+
+
+template <typename T> 
+  VectorPtr<T> topologicalSort (const VectorPtr<T> &vec)
+  // Return: ascending ordering
+  // Invokes: T::operator<()
+  // Time: O(n^2)
+  {
+    DiGraph gr;
+    VectorPtr<TypeNode<T>> nodes;  nodes. reserve (vec. size ());
+    for (const T* t : vec)
+    {
+      assert (t);
+      auto n = new TypeNode<T> (gr, t);
+      for (const TypeNode<T>* prev : nodes)
+        if (* prev->t < *t)
+          new DiGraph::Arc (var_cast (prev), n);
+        else if (*t < * prev->t)
+          new DiGraph::Arc (n, var_cast (prev));
+      nodes << n;
+    }
+          
+    // DFS
+    VectorPtr<T> res;  res. reserve (vec. size ());
+    const function<void(TypeNode<T>* n)> process = [&] (TypeNode<T>* n) 
+      { assert (n);
+        if (n->reachable)
+          return;
+        n->reachable = true;
+        for (const DiGraph::Arc* arc : n->arcs [false])
+          process (static_cast <TypeNode<T>*> (arc->node [false]));
+        res << n->t;
+      };      
+    for (const TypeNode<T>* n : nodes)
+      process (var_cast (n));        
+    return res;
+  }
 
 
 }

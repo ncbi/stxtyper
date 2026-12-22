@@ -32,6 +32,8 @@
 * Dependencies: NCBI BLAST, gunzip (optional)
 *
 * Release changes:
+*  1.0.46 12/21/2026 PD-5900  new columns: A_start, A_stop, B_start, B_stop
+*                             new parameters: --A_protein_output, --B_protein_output
 *  1.0.45 07/16/2025 PD-5392  C++ constexpr cannot have "log" in MacOS
 *  1.0.44 05/14/2025 PD-5329  New struct Hsp
 *         04/25/2025 PD-5301  C++ refactoring: struct Hsp; trailing stop codons are not counted as nident
@@ -55,7 +57,7 @@
 *                             --threads: reduces time by 30% for large input DNA
 *                             bug in frame shifts detection (for multiple frame shifts in the same protein)
 *  1.0.29 12/13/2024 PD-5192  only operons with >= 80% identity are reported   // Only BLAST HSPs with identity >= 80% are considered
-*  1.0.28 12/03/2024          tblastn -gapextend 2
+*  1.0.28 12/03/2024          tblastn -gapextend 2 (default: 1) to avoid alignemnts with excess indels. This fixed some poor quality hits returned in rare cases
 *         10/30/2024          colorizeDir()
 *  1.0.27 10/23/2024 PD-5155  "Hierarchy node" with mixed types is <stx1>::<stx2>
 *  1.0.26 10/22/2024 PD-5085  change column "Element length" to "Target length"
@@ -157,9 +159,9 @@ string stxType_reported_operon2elementName (const string &stxType_reported,
                                             const string &operon)
 {
   string elementName (stxType_reported  + " operon");
-       if (operon == frameshift_Name)
+       if (operon == frameshift_Method)
     elementName += " with frameshift";
-  else if (operon == internalStop_Name)
+  else if (operon == internalStop_Method)
     elementName += " with internal stop";
   else if (contains (operon, "PARTIAL"))
     elementName = "Partial " + elementName;
@@ -184,7 +186,8 @@ struct BlastAlignment final : Hsp
     // Function of stxClass
   char subunit {'\0'};
     // 'A' or 'B'
-  string subClass;  // = as in AMRFinderPlus report
+  string subClass;  
+    // For AMRFinderPlus report
   
   bool reported {false};
 
@@ -236,16 +239,16 @@ struct BlastAlignment final : Hsp
         return;
       const string stxType_reported (verboseP ? getGenesymbol () : (stxS + stxType. substr (0, 1)));
       const string quality (findDisruption (Disruption::eFrameshift)
-                              ? frameshift_Name
+                              ? frameshift_Method
                               : sInternalStop 
-                                ? internalStop_Name
+                                ? internalStop_Method
                                 : sTruncated () || otherTruncated ()
-                                  ? partialContigEnd_Name
+                                  ? partialContigEnd_Method
                                   : debugP && verboseP && qComplete ()
                                     ? "COMPLETE_SUBUNIT"
                                     : c_extended ()
                                       ? "EXTENDED"
-                                      : partial_Name
+                                      : partial_Method
                            );
       const char strand (strand2char (sInt. strand));
       const double refCoverage = qRelCoverage () * 100.0;
@@ -297,16 +300,25 @@ struct BlastAlignment final : Hsp
           td << na
              << na
              << na
-             << na;
+             << na
+             << na
+             << na
+             ;
         td << qseqid
            << subClass
            << refIdentity
-           << refCoverage;
+           << refCoverage
+           << sInt. start + 1
+           << sInt. stop
+           ;
         if (subunit == 'A')
           td << na
              << na
              << na
-             << na;
+             << na
+             << na
+             << na
+             ;
       }
       td. newLn ();
     }
@@ -414,19 +426,19 @@ struct Operon
                            || stxType. size () <= 1;
         const string quality =    al1->findDisruption (Disruption::eFrameshift)  
                                || al2->findDisruption (Disruption::eFrameshift)
-                                 ? frameshift_Name
+                                 ? frameshift_Method
                                  :    al1->sInternalStop
                                    || al2->sInternalStop
-                                     ? internalStop_Name
+                                     ? internalStop_Method
                                      :    al1->sTruncated () 
                                        || al2->sTruncated ()
-                                         ? partialContigEnd_Name
+                                         ? partialContigEnd_Method
                                          :    al1->c_extended ()
                                            || al2->c_extended ()
                                              ? "EXTENDED" 
                                              :    ! al1->qComplete ()
                                                || ! al2->qComplete ()
-                                               ? partial_Name
+                                               ? partial_Method
                                                // complete operon types
                                                : novel
                                                  ? xs ()
@@ -500,10 +512,14 @@ struct Operon
              << getA () -> subClass
              << getA () -> relIdentity () * 100.0
              << getA () -> qRelCoverage () * 100.0
+             << getA () -> sInt. start + 1
+             << getA () -> sInt. stop
              << getB () -> qseqid
              << getB () -> subClass
              << getB () -> relIdentity () * 100.0
              << getB () -> qRelCoverage () * 100.0
+             << getB () -> sInt. start + 1
+             << getB () -> sInt. stop
              ;
         td. newLn ();
       }
@@ -638,7 +654,7 @@ VectorPtr<BlastAlignment> processDisruptions (VectorPtr<Hsp> &hsps)
   VectorOwn<BlastAlignment> newAls_;
   bool hasDisruptions = false;
   {
-    Hsp::Merge merge (hsps, nullptr/*sm*/, 20, true/*bacteria*/);  // PAR
+    Hsp::Merge merge (hsps, nullptr/*sm*/, 20, true/*bacteria*/, true/*brokenGene*/);  // PAR
     for (;;)
     { 
       const Hsp* origHsp = nullptr;
@@ -821,7 +837,10 @@ struct ThisApplication final : ShellApplication
     	addKey ("blast_bin", "Directory for BLAST. Deafult: $BLAST_BIN", "", '\0', "BLAST_DIR");
     	addFlag ("amrfinder", "Print output in the nucleotide AMRFinderPlus format");
     	addFlag ("print_node", "Print AMRFinderPlus hierarchy node");
+
       addKey ("nucleotide_output", "Output nucleotide FASTA file of reported nucleotide sequences", "", '\0', "NUC_FASTA_OUT");
+      addKey ("A_protein_output", "Output unit A protein FASTA file of reported nucleotide sequences", "", '\0', "A_PROT_FASTA_OUT");
+      addKey ("B_protein_output", "Output unit B protein FASTA file of reported nucleotide sequences", "", '\0', "B_PROT_FASTA_OUT");
         // Flag: only for COMPLETE_NOVEL ??
 
       version = SVN_REV;
@@ -839,6 +858,8 @@ struct ThisApplication final : ShellApplication
                  amrfinder  =             getFlag ("amrfinder");
                  print_node =             getFlag ("print_node");
     const string dna_out    = shellQuote (getArg ("nucleotide_output"));
+    const string a_prot_out = shellQuote (getArg ("A_protein_output"));
+    const string b_prot_out = shellQuote (getArg ("B_protein_output"));
     
     if (contains (input_name, '\t'))
       throw runtime_error ("NAME cannot contain a tab character");
@@ -879,7 +900,7 @@ struct ThisApplication final : ShellApplication
 	//stderr. section ("Running blast");
 	  const string blastOut (tmp + "/blast");
 		{
-			const Chronometer_OnePass_cerr cop ("blast");
+			const Chronometer_Wallclock_OnePass_cerr cop ("blast");
  			// Database: created by ~brovervv/code/database/stx.prot.sh
  			findProg ("makeblastdb");
  			exec (fullProg ("makeblastdb") + "-in " + dna_flat + "  -dbtype nucl  -out " + tmp + "/db  -logfile " + tmp + "/db.log  > /dev/null", tmp + "db.log");
@@ -912,237 +933,262 @@ struct ThisApplication final : ShellApplication
     
 
     const string tmpOut (tmp + "/out");
-    OFStream fOut (tmpOut);
-    TsvOut td (& fOut, 2, false);
-    TsvOut logTd (logPtr, 2, false);
-    logTd. usePound = false;
-
-    
-    if (! input_name. empty ())
-      td << "name";
-    if (amrfinder)
     {
-      td << /* 1*/ prot_colName 
-         << /* 2*/ contig_colName
-         << /* 3*/ start_colName
-         << /* 4*/ stop_colName
-         << /* 5*/ strand_colName
-         << /* 6*/ genesymbol_colName
-         << /* 7*/ elemName_colName
-         << /* 8*/ scope_colName
-         << /* 9*/ type_colName
-         << /*10*/ subtype_colName
-         << /*11*/ class_colName
-         << /*12*/ subclass_colName
-         << /*13*/ method_colName
-         << /*14*/ targetLen_colName
-         << /*15*/ refLen_colName
-         << /*16*/ refCov_colName
-         << /*17*/ refIdent_colName
-         << /*18*/ alignLen_colName
-         << /*19*/ closestRefAccession_colName
-         << /*20*/ closestRefName_colName
-         << /*21*/ hmmAccession_colName
-         << /*22*/ hmmDescr_colName
-         ;
-      if (print_node)
-        td << hierarchyNode_colName;  
-    }
-    else
-      td << "target_contig"
-         << "stx_type"
-         << "operon" 
-         << "identity"
-         << "target_start"
-         << "target_stop"
-         << "target_strand"
-         << "A_reference"
-         << "A_reference_subtype"
-         << "A_identity"
-         << "A_coverage"
-         << "B_reference"
-         << "B_reference_subtype"
-         << "B_identity"
-         << "B_coverage"
-         ; 
-    td. newLn ();
-
-	  VectorOwn<BlastAlignment> blastAls;   
-    {
-      LineInput f (blastOut);
-  	  while (f. nextLine ())
+      OFStream fOut (tmpOut);
+      TsvOut td (& fOut, 2, false);
+      TsvOut logTd (logPtr, 2, false);
+      logTd. usePound = false;
+      logTd. flushP = true;
+  
+      
+      if (! input_name. empty ())
+        td << "name";
+      if (amrfinder)
+      {
+        td << /* 1*/ prot_colName 
+           << /* 2*/ contig_colName
+           << /* 3*/ start_colName
+           << /* 4*/ stop_colName
+           << /* 5*/ strand_colName
+           << /* 6*/ genesymbol_colName
+           << /* 7*/ elemName_colName
+           << /* 8*/ scope_colName
+           << /* 9*/ type_colName
+           << /*10*/ subtype_colName
+           << /*11*/ class_colName
+           << /*12*/ subclass_colName
+           << /*13*/ method_colName
+           << /*14*/ targetLen_colName
+           << /*15*/ refLen_colName
+           << /*16*/ refCov_colName
+           << /*17*/ refIdent_colName
+           << /*18*/ alignLen_colName
+           << /*19*/ closestRefAccession_colName
+           << /*20*/ closestRefName_colName
+           << /*21*/ hmmAccession_colName
+           << /*22*/ hmmDescr_colName
+           ;
+        if (print_node)
+          td << hierarchyNode_colName;  
+      }
+      else
+        td << "target_contig"
+           << "stx_type"
+           << "operon" 
+           << "identity"
+           << "target_start"
+           << "target_stop"
+           << "target_strand"
+           << "A_reference"
+           << "A_reference_subtype"
+           << "A_identity"
+           << "A_coverage"
+           << "A_start"
+           << "A_stop"
+           << "B_reference"
+           << "B_reference_subtype"
+           << "B_identity"
+           << "B_coverage"
+           << "B_start"
+           << "B_stop"
+           ; 
+      td. newLn ();
+  
+  	  VectorOwn<BlastAlignment> blastAls;   
+      {
+        LineInput f (blastOut);
+    	  while (f. nextLine ())
+    	  {
+    	    const Unverbose unv;
+    	    LOG (f. line);
+    	    auto al = new BlastAlignment (f. line);
+    	    al->qc ();  
+          blastAls << al;
+    	  }
+    	}
+    	
+    	LOG ("# All stx blasts: " + to_string (blastAls. size ()));
+      LOG ("Finding frame shifts:");
   	  {
-  	    const Unverbose unv;
-  	    LOG (f. line);
-  	    auto al = new BlastAlignment (f. line);
-  	    al->qc ();  
-        blastAls << al;
-  	  }
-  	}
-  	
-  	LOG ("# All stx blasts: " + to_string (blastAls. size ()));
-    LOG ("Finding frame shifts:");
-	  {
-      blastAls. sort (Hsp::less); 
-      const BlastAlignment* prev = nullptr;
-      VectorPtr<Hsp> hsps;  // Subset of blastAls
-      FFOR (size_t, i, blastAls. size ())  // Fixed blastAls.size()
-      {
-        const BlastAlignment* al = blastAls [i];
-        ASSERT (al);
-        if (   prev
-            && ! (   al->sseqid       == prev->sseqid
-                  && al->sInt. strand == prev->sInt. strand
-                  && al->qseqid       == prev->qseqid
-                 )
-           )
+        blastAls. sort (Hsp::less); 
+        const BlastAlignment* prev = nullptr;
+        VectorPtr<Hsp> hsps;  // Subset of blastAls
+        FFOR (size_t, i, blastAls. size ())  // Fixed blastAls.size()
         {
-          blastAls << processDisruptions (hsps);
-          hsps. clear ();
-        } 
-        hsps << al;  
-        prev = al;     
-      }
-      blastAls << processDisruptions (hsps);
-    }
-    
-    // Pareto-best
-    LOG ("All blasts:");
-	  {
-      blastAls. sort (BlastAlignment::sameClassLess);
-	    size_t start = 0;
-      FFOR (size_t, i, blastAls. size ())
-      {
-        const BlastAlignment* al = blastAls [i];
-        ASSERT (al);
-        al->saveTsvOut (logTd, true);
-        if (! (   blastAls [start] -> sseqid        == al->sseqid
-               && blastAls [start] -> sInt. strand  == al->sInt. strand
-               && blastAls [start] -> stxClass      == al->stxClass
-               && blastAls [start] -> subunit       == al->subunit
-              )
-           )
-        {
-          paretoBest (blastAls, start, i);
-          start = i;
-        }
-      }
-      paretoBest (blastAls, start, blastAls. size ());
-    }
-    
-	  VectorPtr<BlastAlignment> goodBlastAls;   
-	  goodBlastAls. reserve (blastAls. size ());
-	  for (const BlastAlignment* al : blastAls)
-	    if (! al->reported)
-	      goodBlastAls << al;
-    
-    Vector<Operon> operons;
-
-    LOG ("\nSame type operons:");
-    goodBlasts2operons (goodBlastAls, operons, true, etrue, logTd);
-    
-    goodBlastAls. sort (BlastAlignment::less);
-
-    LOG ("\nStrong operons:");
-    goodBlasts2operons (goodBlastAls, operons, false, etrue, logTd);
-
-    LOG ("\nWeak complete operons:");
-    goodBlasts2operons (goodBlastAls, operons, false, enull, logTd);  // PD-5246
-
-    LOG ("\nWeak non-complete operons:");
-    goodBlasts2operons (goodBlastAls, operons, false, efalse, logTd);
-   	  
-  	LOG ("\ngoodOperons");
-    Vector<Operon> goodOperons;
-    {    
-      operons. sort ();
-      for (const Operon& op : operons)
-      {
-     	  op. saveTsvOut (logTd, true); 
-       	op. qc ();     
-       	if (op. relIdentity () < identity_min)
-       	  continue;
-        bool betterFound = false;
-        for (const Operon& goodOp : goodOperons)
-          if (goodOp. betterEq (op))
+          const BlastAlignment* al = blastAls [i];
+          ASSERT (al);
+          if (   prev
+              && ! (   al->sseqid       == prev->sseqid
+                    && al->sInt. strand == prev->sInt. strand
+                    && al->qseqid       == prev->qseqid
+                   )
+             )
           {
-            betterFound = true;
-            break;
+            blastAls << processDisruptions (hsps);
+            hsps. clear ();
+          } 
+          hsps << al;  
+          prev = al;     
+        }
+        blastAls << processDisruptions (hsps);
+      }
+      
+      // Pareto-best
+      LOG ("All blasts:");
+  	  {
+        blastAls. sort (BlastAlignment::sameClassLess);
+  	    size_t start = 0;
+        FFOR (size_t, i, blastAls. size ())
+        {
+          const BlastAlignment* al = blastAls [i];
+          ASSERT (al);
+          al->saveTsvOut (logTd, true);
+          if (! (   blastAls [start] -> sseqid        == al->sseqid
+                 && blastAls [start] -> sInt. strand  == al->sInt. strand
+                 && blastAls [start] -> stxClass      == al->stxClass
+                 && blastAls [start] -> subunit       == al->subunit
+                )
+             )
+          {
+            paretoBest (blastAls, start, i);
+            start = i;
           }
-        if (! betterFound)
-          goodOperons << op;          
-      }      
-    }
-
-    // De-redundify single-subunit operons
-	  {
-	    size_t start = 0;
+        }
+        paretoBest (blastAls, start, blastAls. size ());
+      }
+      
+  	  VectorPtr<BlastAlignment> goodBlastAls;   
+  	  goodBlastAls. reserve (blastAls. size ());
+  	  for (const BlastAlignment* al : blastAls)
+  	    if (! al->reported)
+  	      goodBlastAls << al;
+      
+      Vector<Operon> operons;
+  
+      LOG ("\nSame type operons:");
+      goodBlasts2operons (goodBlastAls, operons, true, etrue, logTd);
+      
+      goodBlastAls. sort (BlastAlignment::less);
+  
+      LOG ("\nStrong operons:");
+      goodBlasts2operons (goodBlastAls, operons, false, etrue, logTd);
+  
+      LOG ("\nWeak complete operons:");
+      goodBlasts2operons (goodBlastAls, operons, false, enull, logTd);  // PD-5246
+  
+      LOG ("\nWeak non-complete operons:");
+      goodBlasts2operons (goodBlastAls, operons, false, efalse, logTd);
+     	  
+    	LOG ("\ngoodOperons");
+      Vector<Operon> goodOperons;
+      {    
+        operons. sort ();
+        for (const Operon& op : operons)
+        {
+       	  op. saveTsvOut (logTd, true); 
+         	op. qc ();     
+         	if (op. relIdentity () < identity_min)
+         	  continue;
+          bool betterFound = false;
+          for (const Operon& goodOp : goodOperons)
+            if (goodOp. betterEq (op))
+            {
+              betterFound = true;
+              break;
+            }
+          if (! betterFound)
+            goodOperons << op;          
+        }      
+      }
+  
+      // De-redundify single-subunit operons
+  	  {
+  	    size_t start = 0;
+        FFOR (size_t, i, goodBlastAls. size ())
+        {
+          const BlastAlignment* al = goodBlastAls [i];
+          ASSERT (al);
+          al->saveTsvOut (logTd, true);
+          if (! (   goodBlastAls [start] -> sseqid        == al->sseqid
+                 && goodBlastAls [start] -> sInt. strand  == al->sInt. strand
+                 && goodBlastAls [start] -> subunit       == al->subunit
+                )
+             )
+          {
+            paretoBest (goodBlastAls, start, i);
+            start = i;
+          }
+        }
+        paretoBest (goodBlastAls, start, goodBlastAls. size ());
+      }
+  
+    	LOG ("\ngoodBlastAls -> goodOperons (single-subunit)");
+      goodBlastAls. sort (BlastAlignment::reportLess); 
       FFOR (size_t, i, goodBlastAls. size ())
       {
-        const BlastAlignment* al = goodBlastAls [i];
-        ASSERT (al);
-        al->saveTsvOut (logTd, true);
-        if (! (   goodBlastAls [start] -> sseqid        == al->sseqid
-               && goodBlastAls [start] -> sInt. strand  == al->sInt. strand
-               && goodBlastAls [start] -> subunit       == al->subunit
-              )
-           )
-        {
-          paretoBest (goodBlastAls, start, i);
-          start = i;
-        }
+        const BlastAlignment* al1 = goodBlastAls [i];
+        ASSERT (al1);
+        if (al1->reported)
+          continue;
+       	if (al1->relIdentity () < identity_min)
+       	  continue;
+        Operon op (*al1);
+        bool good = true;
+        for (const Operon& op_good : goodOperons)
+          if (op_good. betterEq (op))  
+          {
+            good = false;
+            break;
+          }
+        if (good)
+          goodOperons << std::move (op);
       }
-      paretoBest (goodBlastAls, start, goodBlastAls. size ());
+  
+  
+      // Report
+      goodOperons. sort (Operon::reportLess);     
+    	for (const Operon& op : goodOperons)
+     	  op. saveTsvOut (td, false);
     }
-
-  	LOG ("\ngoodBlastAls -> goodOperons (single-subunit)");
-    goodBlastAls. sort (BlastAlignment::reportLess); 
-    FFOR (size_t, i, goodBlastAls. size ())
-    {
-      const BlastAlignment* al1 = goodBlastAls [i];
-      ASSERT (al1);
-      if (al1->reported)
-        continue;
-     	if (al1->relIdentity () < identity_min)
-     	  continue;
-      Operon op (*al1);
-      bool good = true;
-      for (const Operon& op_good : goodOperons)
-        if (op_good. betterEq (op))  
-        {
-          good = false;
-          break;
-        }
-      if (good)
-        goodOperons << std::move (op);
-    }
-
-
-    // Report
-    goodOperons. sort (Operon::reportLess);     
-  	for (const Operon& op : goodOperons)
-   	  op. saveTsvOut (td, false);
+    
 
     // Output
+    const TextTable tt (tmpOut);
+    tt. qc ();
     {
-      TextTable tt (tmpOut);
-      tt. qc ();
+      Cout out (output);
+ 		  tt. saveText (*out);
+ 		}
+
+    prog2dir ["fasta_extract"] = execDir;    
+    if (! emptyArg (dna_out))
+    {
+      const StringVector columns {"target_contig", "target_start", "target_stop", "target_strand", "stx_type", "operon"};
+      TextTable ttNuc (tt);
+      ttNuc. filterColumns (columns);
+      ttNuc. saveHeader = false;
+      ttNuc. qc ();
+      const string extract (tmp + "/extract-dna");
+      ttNuc. saveFile (extract);
+      exec (fullProg ("fasta_extract") + dna_flat + " " + extract + qcS + "  -log " + logFName + " > " + dna_out, logFName);  
+    }    
+    const auto saveProts = [&] (const string& outFName,
+                                const string& unit)
       {
-        Cout out (output);
-   		  tt. saveText (*out);
-   		}
-      if (! emptyArg (dna_out))
-      {
-        const StringVector columns {"target_contig", "target_start", "target_stop", "target_strand", "stx_type", "operon"};
-        tt. filterColumns (columns);
-        tt. saveHeader = false;
-        tt. qc ();
-        const string extract (tmp + "/extract");
-        tt. saveFile (extract);
-        prog2dir ["fasta_extract"] = execDir;
-        exec (fullProg ("fasta_extract") + dna_flat + " " + extract + qcS + " -log " + logFName + " > " + dna_out, logFName);  
-      }
-    }
+        if (emptyArg (outFName))
+          return;
+        const StringVector columns {"target_contig", unit + "_start", unit + "_stop", "target_strand", "stx_type", "operon"};
+        TextTable ttProt (tt);
+        ttProt. filterColumns (columns);
+        ttProt. rows. filterValue ([] (const StringVector& row) { return row [1] == na; });
+        ttProt. saveHeader = false;
+        ttProt. qc ();
+        const string extract (tmp + "/extract-prot-" + unit);
+        ttProt. saveFile (extract);
+        exec (fullProg ("fasta_extract") + dna_flat + " " + extract + qcS + "  -translate  -log " + logFName + " > " + outFName, logFName);  
+      };
+    saveProts (a_prot_out, "A");
+    saveProts (b_prot_out, "B");
   }
 };
 

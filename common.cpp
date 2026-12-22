@@ -2,25 +2,25 @@
 
 /*===========================================================================
 *
-*                            PUBLIC DOMAIN NOTICE                          
+*                            PUBLIC DOMAIN NOTICE
 *               National Center for Biotechnology Information
-*                                                                          
-*  This software/database is a "United States Government Work" under the   
-*  terms of the United States Copyright Act.  It was written as part of    
-*  the author's official duties as a United States Government employee and 
-*  thus cannot be copyrighted.  This software/database is freely available 
-*  to the public for use. The National Library of Medicine and the U.S.    
-*  Government have not placed any restriction on its use or reproduction.  
-*                                                                          
-*  Although all reasonable efforts have been taken to ensure the accuracy  
-*  and reliability of the software and data, the NLM and the U.S.          
-*  Government do not and cannot warrant the performance or results that    
-*  may be obtained by using this software or data. The NLM and the U.S.    
-*  Government disclaim all warranties, express or implied, including       
+*
+*  This software/database is a "United States Government Work" under the
+*  terms of the United States Copyright Act.  It was written as part of
+*  the author's official duties as a United States Government employee and
+*  thus cannot be copyrighted.  This software/database is freely available
+*  to the public for use. The National Library of Medicine and the U.S.
+*  Government have not placed any restriction on its use or reproduction.
+*
+*  Although all reasonable efforts have been taken to ensure the accuracy
+*  and reliability of the software and data, the NLM and the U.S.
+*  Government do not and cannot warrant the performance or results that
+*  may be obtained by using this software or data. The NLM and the U.S.
+*  Government disclaim all warranties, express or implied, including
 *  warranties of performance, merchantability or fitness for any particular
-*  purpose.                                                                
-*                                                                          
-*  Please cite the author in any work or product based on this material.   
+*  purpose.
+*
+*  Please cite the author in any work or product based on this material.
 *
 * ===========================================================================
 *
@@ -39,7 +39,7 @@
 #include <sstream>
 #include <cstring>
 #include <regex>
-#include <csignal>  
+#include <csignal>
 #ifndef _MSC_VER
   extern "C"
   {
@@ -48,6 +48,7 @@
 	  #include <sys/stat.h>
 	  #include <unistd.h>
 	  #include <dirent.h>
+	  #include <fcntl.h>
 	  #ifdef __APPLE__
 	    #include <sys/sysctl.h>
 	  #endif
@@ -60,7 +61,7 @@
 
 namespace Common_sp
 {
- 
+
 
 
 vector<string> programArgs;
@@ -73,7 +74,7 @@ string getCommandLine ()
   string commandLine;
   for (const string& s : programArgs)
   {
-    const bool bad =    s. empty () 
+    const bool bad =    s. empty ()
                      || contains (s, ' ')
                      || contains (s, '|')
                      || contains (s, ';')
@@ -113,9 +114,9 @@ bool sigpipe = false;
 // COutErr
 
 #ifndef _MSC_VER
-bool COutErr::sameFiles (int fd1, 
+bool COutErr::sameFiles (int fd1,
                          int fd2)
-{ 
+{
   struct stat stat1;
   struct stat stat2;
   fstat (fd1, & stat1);
@@ -134,14 +135,14 @@ inline thread::id get_thread_id ()
   { return this_thread::get_id (); }
 
 thread::id main_thread_id = get_thread_id ();
-  
+
 bool isMainThread ()
   { return threads_max == 1 || get_thread_id () == main_thread_id; }
 
 
 
 #ifndef _MSC_VER
-size_t get_threads_max_max () 
+size_t get_threads_max_max ()
 {
 #ifdef __APPLE__
 //stderr << "Compiled for MacOS" << "\n";
@@ -166,17 +167,17 @@ size_t get_threads_max_max ()
 
 
 #ifndef _MSC_VER
-namespace 
+namespace
 {
 
 void segmFaultHandler (int /*sig_num*/)
 {
-  signal (SIGSEGV, SIG_DFL); 
-  errorExit ("Segmentation fault", true); 
+  signal (SIGSEGV, SIG_DFL);
+  errorExit ("Segmentation fault", true);
 }
 
 
-[[noreturn]] void sigpipe_handler (int /*sig_num*/) 
+[[noreturn]] void sigpipe_handler (int /*sig_num*/)
 {
   signal (SIGPIPE, SIG_DFL);
   if (sigpipe)
@@ -194,10 +195,10 @@ bool initCommon ()
   MODULE_INIT
 
 #ifndef _MSC_VER
-  signal (SIGSEGV, segmFaultHandler);  
+  signal (SIGSEGV, segmFaultHandler);
   signal (SIGPIPE, sigpipe_handler);
 #endif
-        
+
 #ifdef _MSC_VER
   #pragma warning (disable : 4127)
 #endif
@@ -210,7 +211,7 @@ bool initCommon ()
   static_assert (SIZE_MAX == std::numeric_limits<size_t>::max ());
 
   static_assert (sizeof (size_t) == 8);
-    
+
   return true;
 }
 
@@ -225,18 +226,12 @@ namespace
 [[noreturn]] void errorExit (const char* msg,
                              bool segmFault)
 // alloc() may not work
-{ 
+{
 	beep ();
 	
-	ostream* os = logPtr ? logPtr : & cerr; 
-	
+	ostream* os = logPtr ? logPtr : & cerr;
+
 	// time ??
-#ifndef _MSC_VER
-	const string hostname (getEnv ("HOSTNAME"));
-	const string shell    (getEnv ("SHELL"));	
-	const string pwd      (getEnv ("PWD"));
-	const string path     (getEnv ("PATH"));
-#endif
   if (contains (msg, error_caption))  // msg already is the result of errorExit()
     *os << endl << msg << endl;
   else
@@ -247,34 +242,44 @@ namespace
       *os << error_caption;
     }
     *os << endl
-        << msg << endl << endl
-      #ifndef _MSC_VER
-  	    << "HOSTNAME: " << nvl (hostname, "?") << endl
-  	    << "SHELL: "    << nvl (shell,    "?") << endl
-  	    << "PWD: "      << nvl (pwd,      "?") << endl
-  	    << "PATH: "     << nvl (path,     "?") << endl
-      #endif
-  	    << "Progam name:  " << programName << endl
+        << msg << endl << endl;
+  #ifndef _MSC_VER
+    #define GETENV(var)  { if (const char* s = getenv (var)) *os << var << ": " << s << endl; }
+    GETENV ("HOSTNAME");
+    GETENV ("SHELL");
+    GETENV ("PWD");
+    GETENV ("PATH");
+    #undef GETENV
+  #endif
+  	*os << "Progam name:  " << programName << endl
   	    << "Command line: " << getCommandLine () << endl;
   }
-  //system (("env >> " + logFName). c_str ());
+//system (("env >> " + logFName). c_str ());
 
-  os->flush ();           
+  os->flush ();
 
   if (cxml)
-    cxml->print (string (error_caption) + ": " + msg);
+  {
+    const Xml::Tag tag (*cxml, "ERROR"); 
+    const StringVector lines (msg, '\n', false);
+    for (const string& line : lines)
+    {
+      const Xml::Tag lineTag (*cxml, "LINE");
+      cxml->print (line);
+    }
+  }
 
   if (segmFault)
-    abort ();    
+    abort ();
   exit (1);
 }
 
 
 
 void errorExitStr (const string &msg)
-{ 
+{
   if (! uncaught_exceptions ())
-    errorExit (msg. c_str ()); 
+    errorExit (msg. c_str ());
 }
 
 
@@ -292,13 +297,13 @@ string getStack ()
   constexpr size_t size = 100;  // PAR
   void* buffer [size];
   const int nptrs = backtrace (buffer, size);  // This function must be the first one
-  if (nptrs <= 1)  
+  if (nptrs <= 1)
     errorExit (("backtrace size is " + to_string (nptrs)). c_str ());
   char** strings = backtrace_symbols (buffer, nptrs);
-  if (strings /*&& ! which ("addr2line"). empty ()*/) 
+  if (strings /*&& ! which ("addr2line"). empty ()*/)
   {
     FOR_START /*FOR_REV_END*/ (int, i, 1, nptrs)  // From top to bottom of the stack
-      s += string (strings [i]) + "\n";  
+      s += string (strings [i]) + "\n";
     s += "Use: addr2line -f -C -e " + programArgs [0] + "  -a <address>";
   //free (strings);
   }
@@ -313,14 +318,25 @@ string getStack ()
 
 
 
-[[noreturn]] void throwf (const string &s)  
-{ 
-  throw logic_error (s + "\nStack:\n" + getStack ()); 
+[[noreturn]] void throwf (const string &s)
+{
+  throw logic_error (s + "\nStack:\n" + getStack ());
 }
 
 
 
-//bool InputError::on = false;
+void msgThrow (const string &msg,
+               bool force)
+{ 
+  if (force)
+  { 
+    Stderr stderr;
+    const Common_sp::Warning warning (stderr);
+    stderr << msg;
+  }
+  else
+    throw runtime_error (msg);
+}
 
 
 
@@ -328,7 +344,7 @@ string getStack ()
 //
 
 bool isRedirected (const ostream &os)
-{ 
+{
 #ifdef _MSC_VER
   return false;
 #else
@@ -346,15 +362,15 @@ bool isRedirected (const ostream &os)
 
 void sleepNano (long nanoSec)
 {
-  const timespec request = {0, nanoSec}; 
-  timespec remaining; 
-  EXEC_ASSERT (! nanosleep (& request, & remaining));  
+  const timespec request = {0, nanoSec};
+  timespec remaining;
+  EXEC_ASSERT (! nanosleep (& request, & remaining));
 }
 
 
 
 void beep ()
-{ 
+{
   if (getEnv ("SHLVL") != "1")
     return;
 	constexpr char c = '\x07';
@@ -367,52 +383,57 @@ void beep ()
 
 
 
-// Chronometer
+// Chronometer_CPU
 
-bool Chronometer::enabled = false;
-  
+bool Chronometer_CPU::enabled = false;
 
 
-void Chronometer::start ()
-{ 
+
+void Chronometer_CPU::start ()
+{
   if (! on ())
     return;
   if (started ())
-    throw runtime_error (FUNC "Chronometer \""  + name + "\" is not stopped");
-  startTime = clock (); 
-}  
+    throw runtime_error (FUNC "Chronometer_CPU \""  + name + "\" is not stopped");
+  startTime = clock ();
+}
 
 
 
-void Chronometer::stop () 
-{ 
+void Chronometer_CPU::stop ()
+{
   if (! on ())
     return;
   if (! started ())
-    throw runtime_error (FUNC "Chronometer \"" + name + "\" is not started");
-  time += clock () - startTime; 
+    throw runtime_error (FUNC "Chronometer_CPU \"" + name + "\" is not started");
+  time += clock () - startTime;
   startTime = noclock;
 }
 
 
-void Chronometer::print (ostream &os) const
-{ 
+void Chronometer_CPU::print (ostream &os) const
+{
   if (! on ())
-    return;       
-  os << "CHRON: " << name << ": ";
-  const ONumber onm (os, 2, false);
-  os << (double) time / CLOCKS_PER_SEC << " sec." << endl;
+    return;
+    
+  {
+    const OColor oc (os, color, false, true);
+    os << "PROFILE: " << name << ": ";
+    const ONumber onm (os, 2, false);
+    os << (double) time / CLOCKS_PER_SEC << " sec.";
+  }
+  os << endl;
 }
 
- 
 
 
-// Chronometer_OnePass
 
-Chronometer_OnePass::Chronometer_OnePass (const string &name_arg,
-                                          ostream &os_arg,
-                                          bool addNewLine_arg,
-                                          bool active_arg)
+// Chronometer_Wallclock_OnePass
+
+Chronometer_Wallclock_OnePass::Chronometer_Wallclock_OnePass (const string &name_arg,
+                                                              ostream &os_arg,
+                                                              bool addNewLine_arg,
+                                                              bool active_arg)
 : name (name_arg)
 , os (os_arg)
 , addNewLine (addNewLine_arg)
@@ -422,22 +443,22 @@ Chronometer_OnePass::Chronometer_OnePass (const string &name_arg,
 
 
 
-Chronometer_OnePass::~Chronometer_OnePass ()
-{ 
+Chronometer_Wallclock_OnePass::~Chronometer_Wallclock_OnePass ()
+{
   if (! active)
     return;
   if (uncaught_exceptions ())
     return;
-    
+
   const time_t stop = time (nullptr);
-  
+
   {
-    const OColor oc (os, color, false, true);  
+    const OColor oc (os, color, false, true);
     os << "CHRON: " << name << ": ";
     const ONumber on (os, 0, false);
     os << difftime (stop, start) << " sec.";
   }
-  os << endl;  
+  os << endl;
 
   if (addNewLine)
     os << endl;
@@ -449,7 +470,7 @@ Chronometer_OnePass::~Chronometer_OnePass ()
 // uchar
 
 size_t byte2first (uchar b)
-{ 
+{
   if (! b)
     return sizeof (uchar);
 	const uint u = b;
@@ -485,7 +506,7 @@ size_t utf8_len (char first)
 
 namespace
 {
-	
+
 size_t powInt_ (size_t a,
                 size_t b)
 // Input: a: !0, != 1
@@ -498,7 +519,7 @@ size_t powInt_ (size_t a,
 	const size_t res = powInt_ (a, half);
 	return res * res * (divisible (b, 2) ? 1 : a);
 }
-	
+
 }
 
 
@@ -527,11 +548,11 @@ string getNow ()
   time_t rawtime;
   time (& rawtime);
   const tm* x = localtime (& rawtime);
-  return         padNatural (x->tm_year + 1900, 4) 
-         + "-" + padNatural (x->tm_mon + 1, 2) 
-         + "-" + padNatural (x->tm_mday, 2) 
-         + " " + padNatural (x->tm_hour, 2) 
-         + ":" + padNatural (x->tm_min, 2) 
+  return         padNatural (x->tm_year + 1900, 4)
+         + "-" + padNatural (x->tm_mon + 1, 2)
+         + "-" + padNatural (x->tm_mday, 2)
+         + " " + padNatural (x->tm_hour, 2)
+         + ":" + padNatural (x->tm_min, 2)
          + ":" + padNatural (x->tm_sec, 2);
 }
 
@@ -558,35 +579,8 @@ string nonPrintable2str (char c)
 		case 27: s = "ESC"; break;
 		case 32: s = "SPACE"; break;
 		default: s = "x" + uchar2hex ((uchar) c);
-	}	  	
+	}
 	return "<" + s + ">";
-}
-
-
-
-string to_url (const string &s)
-{
-  string url;
-  for (const char c : s)
-    if (   isLetter (c)
-        || isDigit (c)
-        || c == '_'
-       )
-      url += c;
-    else
-      url += "%" + uchar2hex ((uchar) c);
-      
-  return url;
-}
-
-
-
-bool isRight (const string &s,
-              const string &right)
-{
-  if (s. size () < right. size ())
-    return false;
-  return s. substr (s. size () - right. size ()) == right;
 }
 
 
@@ -636,7 +630,7 @@ bool trimTailAt (string &s,
 {
   if (tailStart. empty ())
     return false;
-    
+
   const size_t pos = s. find (tailStart);
   const bool trimmed = (pos != string::npos);
   if (trimmed)
@@ -664,16 +658,16 @@ string pad (const string &s,
 {
   if (s. size () >= size)
     return s. substr (0, size);
-  
+
   string sp;
   while (sp. size () + s. size () < size)
     sp += space;
-    
+
   switch (right)
   {
-    case efalse: return s + sp; 
-    case etrue:  return sp + s; 
-    case enull:  
+    case efalse: return s + sp;
+    case etrue:  return sp + s;
+    case enull:
       {
         const size_t half = sp. size () / 2;
         return sp. substr (0, half) + s + sp. substr (0, sp. size () - half);
@@ -693,10 +687,10 @@ bool goodName (const string &name)
   if (name. back () == ' ')
     return false;
 
-  for (const char c : name)  
+  for (const char c : name)
     if (! printable (c))
       return false;
-      
+
   return true;
 }
 
@@ -747,15 +741,27 @@ bool strBlank (const string &s)
 
 
 bool getScientific (string numberS,
+                    bool &numberP,
                     bool &hasPoint,
                     streamsize &decimals)
 {
   strUpper (numberS);
-  const size_t ePos     = numberS. find ('E');
-  const size_t pointPos = numberS. find ('.');
   
-  hasPoint = (pointPos != string::npos);  
+  numberP = false;
+  hasPoint = false;
   decimals = 0;
+
+  if (numberS == "NAN")
+    return false;
+  if (isRight (numberS, "INF"))
+    return false;
+  
+  numberP = true;
+
+  const size_t ePos     = numberS. find ('E');
+  const size_t pointPos = numberS. find ('.');  
+  if (pointPos != string::npos)
+    hasPoint = true;
   if (ePos == string::npos)
   {
     if (hasPoint)
@@ -769,7 +775,7 @@ bool getScientific (string numberS,
     if (hasPoint)
       decimals = (streamoff) (ePos - (pointPos + 1));
   }
-  
+
   return ePos != string::npos;
 }
 
@@ -837,7 +843,7 @@ size_t strCountSet (const string &s,
 {
   size_t n = 0;
   for (const char c : s)
-	  if (charInSet (c, charSet))		
+	  if (charInSet (c, charSet))
 	    n++;
   return n;
 }
@@ -917,7 +923,7 @@ size_t containsWord (const string& hay,
        )
       break;
   }
-  return pos;  
+  return pos;
 }
 
 
@@ -925,10 +931,10 @@ size_t containsWord (const string& hay,
 bool matches (const string &hay,
               const string &needle,
               StringMatch::Type type)
-{ 
+{
 	switch (type)
-	{ 
-		case StringMatch::part:  return contains (hay, needle);   
+	{
+		case StringMatch::part:  return contains (hay, needle);
 		case StringMatch::word:  return containsWord (hay, needle) != string::npos;
 		case StringMatch::whole: return hay == needle;
 	}
@@ -937,40 +943,50 @@ bool matches (const string &hay,
 
 
 
-void replace (string &s,
+bool replace (string &s,
               char from,
               char to)
-{ 
+{
+  bool res = false;
   for (char& c : s)
 	  if (c == from)
+	  {
 	  	c = to;
+	  	res = true;
+	  }
+	return res;
 }
 
 
 
-void replace (string &s,
+bool replace (string &s,
               const string &fromAnyChars,
               char to)
 {
+  bool res = false;
   for (char& c : s)
 	  if (charInSet (c, fromAnyChars))
+	  {
 	  	c = to;
+	  	res = true;
+	  }
+	return res;
 }
 
 
 
-void replaceStr (string &s,
+bool replaceStr (string &s,
                  const string &from,
                  const string &to)
 {
   ASSERT (! from. empty ());
-  
-  if (from == to)
-    return;
-  
-  const bool inside = contains (to, from);
 
-  size_t start = 0;    
+  if (from == to)
+    return false;
+
+  bool res = false;
+  const bool inside = contains (to, from);
+  size_t start = 0;
   for (;;)
   {
     const size_t pos = s. find (from, start);
@@ -978,19 +994,22 @@ void replaceStr (string &s,
       break;
     s. replace (pos, from. size (), to);
     start = pos + (inside ? to. size () : 0);
+    res = true;
   }
+  
+  return res;
 }
-  
-  
-  
+
+
+
 string strQuote (const string &s,
                  char quote)
-{ 
+{
 	string s1 (s);
 	replaceStr (s1, "\\", "\\\\");
 	const char slashQuote [] = {'\\', quote, '\0'};
 	replaceStr (s1, string (1, quote), slashQuote);
-	return quote + s1 + quote; 
+	return quote + s1 + quote;
 }
 
 
@@ -1006,7 +1025,7 @@ string to_c (const string &s)
       if (charInSet (c, "\"\'\\"))
         r += '\\';
       r += c;
-    }   
+    }
   return r;
 }
 
@@ -1015,14 +1034,14 @@ string to_c (const string &s)
 void collapseSpace (string &s)
 {
   string s1;
-  do 
+  do
   {
     s1 = s;
     replaceStr (s, "  ", " ");
   }
   while (s1 != s);
 }
-               
+
 
 
 void visualizeTrailingSpaces (string &s)
@@ -1040,7 +1059,7 @@ void visualizeTrailingSpaces (string &s)
 }
 
 
-  
+
 string str2streamWord (const string &s,
                        size_t wordNum)
 {
@@ -1053,7 +1072,7 @@ string str2streamWord (const string &s,
       iss >> word;
   return word;
 }
-                
+
 
 
 string str2sql (const string &s)
@@ -1066,7 +1085,7 @@ string str2sql (const string &s)
 	  r += c;
 	}
 	r += "'";
-	
+
 	return r;
 }
 
@@ -1082,7 +1101,7 @@ string sql2escaped (const string &s)
       s1 += '\\';
     s1 += c;
   }
-  
+
   return s1;
 }
 #endif
@@ -1131,7 +1150,7 @@ void reverse (string &s)
 
 
 
-string unpercent (const string &s)
+string unPercent (const string &s)
 {
   for (const char c : s)
   	if (between (c, '\0', ' ') /*! printable (c)*/)
@@ -1168,14 +1187,130 @@ string unpercent (const string &s)
         hex = 0;
       }
     }
-      
+
   return r;
 }
 
 
 
+string to_url (const string &s)
+{
+  string url;
+  for (const char c : s)
+    if (   isLetter (c)
+        || isDigit (c)
+        || c == '_'
+       )
+      url += c;
+    else
+      url += "%" + uchar2hex ((uchar) c);
+
+  return url;
+}
+
+
+
+string unHtml (const string &s)
+{
+  string r;
+  {
+    constexpr char escStart = '&';
+    string escape;
+    for (const char c : s)
+    	if (between (c, '\0', ' '))
+        r += ' ';
+      else if (escape. empty ())
+      {
+        if (c == escStart)
+          escape = string (1, escStart);
+        else
+          r += c;
+      }
+      else if (c == ';')  // Cf. TokenInput::getXmlText()
+      {
+        ASSERT (escape [0] == escStart);
+        escape. erase (0, 1);
+        if (escape. empty ())
+          throw runtime_error (FUNC "Empty HTML escape character at position " + to_string (r. size ()) + ": " + s);
+        strLower (escape);
+        if (escape [0] == '#')
+        {
+          escape. erase (0, 1);
+          if (escape. empty ())
+            throw runtime_error (FUNC "Empty numeric HTML escape character at position " + to_string (r. size ()) + ": " + s);
+          if (isNatural (escape))
+          {
+            const size_t n = str2<size_t> (escape);
+            if (n <= 255)
+              throw runtime_error (FUNC "Numeric HTML escape character at position " + to_string (r. size ()) + "  in high ASCII part is expected: " + strQuote (escape));
+            else
+              r += (char) n;  // UTF-8
+          }          
+          else
+            throw runtime_error (FUNC "Numeric HTML escape character at position " + to_string (r. size ()) + "  is expected: " + strQuote (escape));
+        } 
+        else if (escape == "amp")
+          r += "&";
+        else if (escape == "lt")
+          r += "<";
+        else if (escape == "gt")
+          r += ">";
+        else if (escape == "apos")
+          r += "\'";
+        else if (escape == "quot")
+          r += "\"";   
+        else
+          r += escape;  // Wrong escape ??
+        escape. clear ();
+      }
+      else
+      {
+        escape += c;
+        if (escape. size () >= 10)  // PAR  // Wrong escape ??   
+        {
+          r += escape;
+          escape. clear ();
+        }   
+      }
+    r += escape;  // Wrong escape ??
+  }
+
+  return r;  
+}
+
+
+
+
+// int_dist
+
+int_dist add1 (int_dist d)
+{
+  if (d == int_dist_inf)
+    return int_dist_inf;
+
+  const int_dist d1 = d + 1;
+  QC_ASSERT (d1 < int_dist_inf);
+  return d1;
+}
+
+
+
+int_dist subtract1 (int_dist d)
+{
+  if (d == int_dist_inf)
+    return int_dist_inf;
+
+  QC_ASSERT (d);
+  return d - 1;
+}
+
+
+
+
+//
+
 List<string> str2list (const string &s,
-                       char c) 
+                       char c)
 {
 	List<string> res;
 	string s1 (s);
@@ -1187,7 +1322,7 @@ List<string> str2list (const string &s,
 
 
 string list2str (const List<string> &strList,
-                 const string &sep) 
+                 const string &sep)
 {
 	string s;
 	bool first = true;
@@ -1204,7 +1339,7 @@ string list2str (const List<string> &strList,
 
 
 bool fileExists (const string &fName)
-{ 
+{
 #ifdef _MSC_VER
   const IFStream f (fName. c_str ());
   bool ok = f. good ();
@@ -1227,22 +1362,22 @@ streamsize getFileSize (const string &fName)
     throw runtime_error ("Cannot open file " + shellQuote (fName) + " to get file size");
 
   const streampos start = f. tellg ();
-  QC_ASSERT (start >= 0); 
+  QC_ASSERT (start >= 0);
 
   f. seekg (0, ios_base::end);
   if (! f. good ())
     throw runtime_error ("Cannot go to the beginning of the file " + shellQuote (fName));
 
   const streampos end = f. tellg ();
-  QC_ASSERT (end >= 0); 
+  QC_ASSERT (end >= 0);
 
   if (end < start)
-    throw runtime_error ("Bad file " + shellQuote (fName));    
+    throw runtime_error ("Bad file " + shellQuote (fName));
   const streampos len = end - start;
   ASSERT (len >= 0);
   QC_ASSERT (len <= (streampos) numeric_limits<streamsize>::max());
-  
-  return (streamsize) len; 
+
+  return (streamsize) len;
 }
 
 
@@ -1268,7 +1403,7 @@ string filetype2name (Filetype t)
     case Filetype::none:     return "none";
     case Filetype::dir:      return "dir";
     case Filetype::terminal: return "terminal";
-    case Filetype::disk:     return "disk";      
+    case Filetype::disk:     return "disk";
     case Filetype::file:     return "file";
     case Filetype::pipe:     return "pipe";
     case Filetype::link:     return "link";
@@ -1294,7 +1429,7 @@ Filetype getFiletype (const string &path,
     if (lstat (path. c_str (), & buf))
       return Filetype::none;
   }
-    
+
   if (S_ISDIR  (buf. st_mode))  return Filetype::dir;
   if (S_ISCHR  (buf. st_mode))  return Filetype::terminal;
   if (S_ISBLK  (buf. st_mode))  return Filetype::disk;
@@ -1305,7 +1440,7 @@ Filetype getFiletype (const string &path,
     if (S_ISLNK  (buf. st_mode))  return Filetype::link;
   }
   if (S_ISSOCK (buf. st_mode))  return Filetype::socket;
-    
+
   NEVER_CALL;
 }
 
@@ -1330,7 +1465,7 @@ void removeDirectory (const string &dirName)
     const Filetype t = getFiletype (name, false);
     switch (t)
     {
-      case Filetype::link: 
+      case Filetype::link:
         if (unlink (name. c_str ()))
           throw runtime_error (FUNC "cannot unlink " + strQuote (name));
         break;
@@ -1367,7 +1502,7 @@ string makeTempDir ()
   #if 0
   //#include <sys/statvfs.h>
     struct statvfs vfs;
-    if (statvfs("/tmp", &vfs) == 0) 
+    if (statvfs("/tmp", &vfs) == 0)
       vfs.f_bsize * vfs.f_bavail  // contains the free space availab
   #else
   	const string testFName (tmp + "/test");
@@ -1381,7 +1516,7 @@ string makeTempDir ()
   #endif
   }
 
-  return tmp;  
+  return tmp;
 }
 
 
@@ -1405,30 +1540,30 @@ void concatTextDir (const string &inDirName,
 Dir::Dir (const string &dirName)
 {
   ASSERT (! dirName. empty ());
-  
+
   items = str2list (dirName, fileSlash);
 
-  auto it = items. begin (); 
+  auto it = items. begin ();
   while (it != items. end ())
     if (it->empty () && it != items. begin ())
     {
       auto it1 = items. erase (it);
       it = it1;
     }
-    else 
+    else
       it++;
-      
-  it = items. begin (); 
+
+  it = items. begin ();
   while (it != items. end ())
     if (*it == ".")
     {
       auto it1 = items. erase (it);
       it = it1;
     }
-    else 
+    else
       it++;
-      
-  it = items. begin (); 
+
+  it = items. begin ();
   while (it != items. end ())
     if (*it == ".." && it != items. begin ())
     {
@@ -1491,14 +1626,14 @@ size_t Dir::create ()
 void setSymlink (string fromFName,
                  const string &toFName,
                  bool fromPathIsAbsolute)
-{ 
+{
   ASSERT (! fromFName. empty ());
   ASSERT (! toFName. empty ());
   const string err (string ("Cannot make ") + (fromPathIsAbsolute ? "an absolute" : "a relative") + " symlink for " + strQuote (fromFName) + " as " + strQuote (toFName));
   if (fromPathIsAbsolute)
     fromFName = path2canonical (fromFName);
   else
-  { 
+  {
     if (fromFName [0] == '/')
       throw runtime_error (err + " because " + strQuote (fromFName) + " is absolute");
     const Dir dir (toFName);
@@ -1521,7 +1656,7 @@ size_t strMonth2num (const string& month)
     ASSERT (m <= 12);
     return (size_t) (m - 1);
   }
-  
+
 	size_t i = no_index;
 	     if (month == "Jan")  i = 0;
   else if (month == "Feb")  i = 1;
@@ -1535,9 +1670,9 @@ size_t strMonth2num (const string& month)
   else if (month == "Oct")  i = 9;
   else if (month == "Nov")  i = 10;
   else if (month == "Dec")  i = 11;
-  else 
+  else
   	ERROR;
-  	
+
   return i;
 }
 
@@ -1551,18 +1686,11 @@ bool getChar (istream &is,
 {
   QC_ASSERT (is. good ());
 
-  const int i = is. get ();
-  c = EOF;
-  if (i == c)
-  {
-    QC_ASSERT (is. eof ());
-    return false;
-  }
-  if (! (i >= 0 && i <= 255))
-    throw runtime_error (FUNC "Cannot read character: " + to_string (i));
-  c = static_cast<char> (i);
-
-  return true;
+  if (int2char (is. get (), c))
+    return true;
+    
+  QC_ASSERT (is. eof ());
+  return false;
 }
 
 
@@ -1570,32 +1698,35 @@ bool getChar (istream &is,
 void skipLine (istream &is)
 {
   char c;
-  while (getChar (is, c) && c != '\n')  // UNIX
+  while (getChar (is, c) && c != '\n')  
     ;
 }
 
 
 
+#if 0
 void readLine (istream &is,
                string &s)
 {
   s. clear ();
   for (;;)
-  {	
+  {
     char c;
     if (! getChar (is, c))
       break;
-	  if (c == '\n')  // UNIX
+	  if (c == '\n')  
 	  	break;
 	  s += c;
 	}
 }
+#endif
 
 
 
 
 hash<string> str_hash;
 hash<size_t> size_hash;
+hash<const void*> ptr_hash;
 
 
 
@@ -1610,7 +1741,7 @@ ulong Rand::get (ulong max)
 {
   ASSERT (max > 0);
   ASSERT (max <= (ulong) max_);
-  
+
   const long up = max_ - (max_ % (long) max);  // Multiple of max
   do run ();
     while (seed >= up);  // P(stay in cycle) < 0.5
@@ -1632,7 +1763,7 @@ void Rand::qc () const
 void Rand::run ()
 {
 	qc ();
-  
+
   const long ia = 16807;
   const long iq = 127773;
   const long ir = 2836;
@@ -1650,8 +1781,8 @@ void Rand::run ()
 
 size_t Threads::threadsToStart = 0;
 bool Threads::quiet = false;
-	
-	
+
+
 
 
 // verbose
@@ -1669,7 +1800,7 @@ int getVerbosity ()
 
 
 bool verbose (int inc)
-{ 
+{
   if (! Verbose::enabled ())
     return false;
 	return verbose_ + inc > 0;
@@ -1721,12 +1852,12 @@ void exec (const string &cmd,
            const string &logFName)
 {
   ASSERT (! cmd. empty ());
-  
-//Chronometer_OnePass cop (cmd);  
+
+//Chronometer_OnePass cop (cmd);
   if (verbose ())
   	cout << cmd << endl;
   LOG (cmd);
-  	
+
 	const int status = system (cmd. c_str ());  // pipefail's are not caught
 	LOG ("status = " + to_string (status));
 	if (status)
@@ -1737,7 +1868,7 @@ void exec (const string &cmd,
 	    const StringVector vec (logFName, (size_t) 10, false);  // PAR
 	    err += "\n" + vec. toString ("\n");
 	  }
-		throw runtime_error (err);		
+		throw runtime_error (err);
 	}
 }
 
@@ -1750,7 +1881,7 @@ string which (const string &progName)
 
   const List<string> paths (str2list (getEnv ("PATH"), ':'));
   for (const string& path : paths)
-    if (   ! path. empty () 
+    if (   ! path. empty ()
         && fileExists (path + "/" + progName)
        )
       return path + "/";
@@ -1764,9 +1895,9 @@ string which (const string &progName)
 
 // Threads
 
-Threads::Threads (size_t threadsToStart_arg, 
+Threads::Threads (size_t threadsToStart_arg,
                   bool quiet_arg)
-{ 
+{
   if (! isMainThread ())
 	  throw logic_error ("Threads are started not from the main thread");
   if (! empty ())
@@ -1775,33 +1906,33 @@ Threads::Threads (size_t threadsToStart_arg,
 	threadsToStart = threadsToStart_arg;
 	if (threadsToStart >= threads_max)
 		throw logic_error ("Too many threads to start");
-		
+
   quiet = quiet_arg;
-		
+
 	threads. reserve (threadsToStart);
-	
+
 	if (! quiet && verbose (1) && threadsToStart)
 	{
-    const OColor c (cerr, Color::green, false, true);  // Cf. Progress::report() 
+    const OColor c (cerr, Color::green, false, true);  // Cf. Progress::report()
     cerr << "# Threads started: " << threadsToStart + 1/*main thread*/ << endl;
   }
-}	
+}
 
 
 
 Threads::~Threads ()
-{ 
+{
   {
-    Progress prog (threads. size () + 1, ! quiet);
+    Progress prog ((uint) threads. size () + 1, ! quiet);
     const string step ("consecutive threads finished");
     prog (step);  // Main thread
-    for (auto& t : threads) 
-    { 
+    for (auto& t : threads)
+    {
       t. join ();
       prog (step);
   	}
   }
-	  
+
 	threads. clear ();
 	threadsToStart = 0;
 	quiet = false;
@@ -1814,8 +1945,8 @@ Threads::~Threads ()
 
 // Xml::TextFile
 
-void Xml::TextFile::printRawText (const string &s) 
-{ 
+void Xml::TextFile::printRawText (const string &s)
+{
 	string res;  res. reserve (s. size ());
 	for (const char c : s)
 		switch (c)
@@ -1830,8 +1961,8 @@ void Xml::TextFile::printRawText (const string &s)
 
 
 
-void Xml::TextFile::tagStart (const string &tag) 
-{ 
+void Xml::TextFile::tagStart (const string &tag)
+{
 	ASSERT (! isText);
 
 	string tag_ (tag);
@@ -1839,14 +1970,14 @@ void Xml::TextFile::tagStart (const string &tag)
 	if (! isIdentifier (tag_, true))
     throw runtime_error (FUNC "Bad textual XML tag name: " + strQuote (tag));
 
-	printRaw ("<" + tag + ">"); 
+	printRaw ("<" + tag + ">");
 }
 
 
 
-void Xml::TextFile::tagEnd (const string &tag) 
-{ 
-	printRaw ("</" + tag + ">\n"); 
+void Xml::TextFile::tagEnd (const string &tag)
+{
+	printRaw ("</" + tag + ">\n");
 }
 
 
@@ -1857,7 +1988,7 @@ void Xml::TextFile::tagEnd (const string &tag)
 Xml::BinFile::~BinFile ()
 {
 	rootTag. reset ();
-	for (const string& name : names. num2elem)
+	for (const string& name : names. getVec ())
 		os << name << '\n';
 }
 
@@ -1873,10 +2004,10 @@ void Xml::BinFile::printRaw (const string &s)
 
 
 
-void Xml::BinFile::tagStart (const string &tag) 
-{ 
+void Xml::BinFile::tagStart (const string &tag)
+{
 	ASSERT (! isText);
-	
+
 	if (tag. empty ())
 		throw runtime_error (FUNC "Empty tag");
   QC_ASSERT (! contains (tag, '\0'));
@@ -1892,7 +2023,7 @@ void Xml::BinFile::tagStart (const string &tag)
 
 
 
-void Xml::BinFile::tagEnd (const string &/*tag*/) 
+void Xml::BinFile::tagEnd (const string &/*tag*/)
 {
 	if (! isText)
 		os << '\0' << '\0';  // Tags closing
@@ -1910,7 +2041,7 @@ Xml::Tag::Tag (Xml::File &f_arg,
 : f (f_arg)
 , name (name_arg)
 , active (active_arg)
-{ 
+{
 	if (name. empty ())
 		throw runtime_error (FUNC "Empty XML tag name");
   if (f. isText)
@@ -1922,7 +2053,7 @@ Xml::Tag::Tag (Xml::File &f_arg,
 
 
 Xml::Tag::~Tag ()
-{ 
+{
   if (active)
   	f. tagEnd (name);
   f. isText = false;
@@ -1932,14 +2063,14 @@ Xml::Tag::~Tag ()
 
 
 unique_ptr<Xml::File> cxml;
-  
+
 
 
 
 // Root
 
 void Root::saveFile (const string &fName) const
-{ 
+{
   if (fName. empty ())
 		return;
   OFStream f (fName);  // Declared after Root
@@ -1956,7 +2087,7 @@ void Named::qc () const
   if (! qc_on)
     return;
   Root::qc ();
-    
+
   if (! goodName (name))
     throw runtime_error (FUNC "Bad name: " + strQuote (name));
 }
@@ -1971,7 +2102,7 @@ StringVector::StringVector (const string &fName,
                             bool trimP)
 {
 	ascending = etrue;
-	
+
 	reserve (reserve_size);
   try
   {
@@ -1990,7 +2121,7 @@ StringVector::StringVector (const string &fName,
   catch (const exception &e)
   {
     throw runtime_error ("Reading file " + shellQuote (fName) + "\n" + e. what ());
-  }  
+  }
 }
 
 
@@ -2004,7 +2135,7 @@ StringVector::StringVector (const string &s,
 	  *this << std::move (findSplit (s1, sep));
 	if (! s. empty () && s. back () == sep)
 	  *this << noString;
-	  
+
 	if (trimP)
 	  for (string& member : *this)
 	    trim (member);
@@ -2014,12 +2145,12 @@ StringVector::StringVector (const string &s,
 
 
 string StringVector::toString (const string& sep) const
-{ 
+{
 //ASSERT (! sep. empty ());
-  
+
   string res;
   for (const string& s : *this)
-  { 
+  {
     if (! res. empty ())
       res += sep;
     res += s;
@@ -2042,22 +2173,23 @@ bool StringVector::same (const StringVector &vec,
 
 
 
-void StringVector::to_xml (Xml::File &f,
-                           const string &tag)
+void to_xml (StringVector &vec,
+             Xml::File &f,
+             const string &tag)
 {
-  if (empty ())
+  if (vec. empty ())
   	return;
 
-  sort ();
+  vec. sort ();
 
   const Xml::Tag xml (f, tag);
-  for (const string& s : *this)
+  for (const string& s : vec)
   {
 	  const Xml::Tag xml_item (f, "item");
     f. print (s);
   }
-    
-  clear ();
+
+  vec. clear ();
 }
 
 
@@ -2070,7 +2202,7 @@ void StringVector::to_xml (Xml::File &f,
 
 void DisjointCluster::merge (DisjointCluster &other)
 // Trying to keep rank's small
-{ 
+{
   if (this == & other)
     return;
   DisjointCluster* root1 =        getDisjointCluster ();
@@ -2081,14 +2213,17 @@ void DisjointCluster::merge (DisjointCluster &other)
 	{
 		root1->parentDC = root2;
 		if (root1->rankDC == root2->rankDC)
-			root2->rankDC ++;
+		{
+			root2->rankDC++;
+			QC_ASSERT (root2->rankDC);
+	  }
 	}
 }
 
 
 
 DisjointCluster* DisjointCluster::getDisjointCluster ()
-{ 
+{
   ASSERT (parentDC);
 	if (this == parentDC)
 	  return this;
@@ -2105,22 +2240,22 @@ size_t Progress::beingUsed = 0;
 
 
 
-Progress::Progress (size_t n_max_arg,
-	                  size_t displayPeriod_arg)
+Progress::Progress (uint n_max_arg,
+	                  uint displayPeriod_arg)
 : n_max (n_max_arg)
 , active (enabled () && displayPeriod_arg && (! n_max_arg || displayPeriod_arg <= n_max_arg))
 , displayPeriod (displayPeriod_arg)
-{ 
-	if (active) 
-	  beingUsed++; 
+{
+	if (active)
+	  beingUsed++;
 	if (active)
 	  report ();
 }
 
 
 
-Progress::~Progress () 
-{ 
+Progress::~Progress ()
+{
 	if (! active)
 		return;
 
@@ -2129,17 +2264,17 @@ Progress::~Progress ()
     cerr << endl;
   beingUsed--;
 }
-    
+
 
 
 bool Progress::operator() (const string& step_arg)
-{ 
+{
 	n++;
 	step = step_arg;
-	if (   active 
+	if (   active
 		  && n % displayPeriod == 0
 		 )
-	{ 
+	{
 		report ();
 	  return true;
 	}
@@ -2149,7 +2284,7 @@ bool Progress::operator() (const string& step_arg)
 
 
 void Progress::report () const
-{ 
+{
   if (! n)
     return;
   cerr << '\r';
@@ -2157,7 +2292,7 @@ void Progress::report () const
   cerr << "\033[2K";
   const OColor c (cerr, Color::green, false, true);  // PAR
 #endif
-  cerr << n; 
+  cerr << n;
 	if (n_max)
 		cerr << " / " << n_max;
 	if (! step. empty ())
@@ -2173,23 +2308,23 @@ void Progress::report () const
 // TextPos
 
 string TextPos::str () const
-{ 
+{
   if (lineNum == -1)
     return noString;
   return "line " + to_string (lineNum + 1) + ", " +
-	          (eol () 
-	             ? "end of line" 
+	          (eol ()
+	             ? "end of line"
 	             : last ()
 	                 ?	"last position"
 	                 : "pos. " + to_string (charNum + 1)
-	          ) + 
+	          ) +
 	          ": ";
 }
 
 
 
 void TextPos::inc (bool eol_arg)
-{ 
+{
  	if (eol ())
  		lineNum++;
   if (eol_arg)
@@ -2202,10 +2337,10 @@ void TextPos::inc (bool eol_arg)
 
 
 void TextPos::dec ()
-{ 
+{
 	if (! charNum)
 		lineNum--;
-	charNum--;  
+	charNum--;
 }
 
 
@@ -2216,23 +2351,35 @@ void TextPos::dec ()
 Input::Input (istream &is_arg,
 	            uint displayPeriod)
 : is (& is_arg)
-, prog (0, displayPeriod)  
-{ 
+, prog (0, displayPeriod)
+{
   QC_ASSERT (is);
   if (! is->good ())
     throw runtime_error (FUNC "Bad input stream");
 }
- 
+
+
+
+void Input::setBuffer (streamsize bufSize)
+{
+  QC_ASSERT (is);
+  QC_ASSERT (bufSize);
+  
+  delete [] buffer;
+  buffer = new char [bufSize];
+  QC_ASSERT (is->rdbuf ());
+  is->rdbuf () -> pubsetbuf (buffer, bufSize);
+}
 
 
 void Input::reset ()
-{ 
-  ASSERT (is);
-  ASSERT (is->good ());
+{
+  QC_ASSERT (is);
 
-  is->seekg (0); 
+//QC_ASSERT (is->good ());  
+  is->seekg (0);
   QC_ASSERT (is->good ());
-  
+
   prog. reset ();
 }
 
@@ -2242,37 +2389,37 @@ void Input::reset ()
 // LineInput
 
 bool LineInput::nextLine ()
-{ 
-  ASSERT (is);
-
-	if (eof)  
-	{ 
+{
+  QC_ASSERT (is);
+  
+	if (eof)
+	{
 		line. clear ();
 	  return false;
 	}
-	
-  try 
+
+  try
 	{
-    getline (*is, line);  // faster than readLine(*is,line)
-
-		eof = is->eof ();
-		if (! eof)
-			lineNum++;
-        
-  	const bool end = line. empty () && eof;
-
-    trimTailAt (line, commentStart);
-  //trimTrailing (line); 
-
-  	if (! end)
-  		prog ();
-  		
-  	return ! end;
+    getline (*is, line); 
   }
   catch (const exception &e)
   {
     throw runtime_error ("Reading line " + to_string (lineNum + 1) + ":\n" + line + "\n" + e. what ());
   }
+
+  eof = is->eof ();  
+	if (! eof)
+		lineNum++;
+
+	const bool end = line. empty () && eof;
+
+  trimTailAt (line, commentStart);
+//trimTrailing (line);
+
+	if (! end)
+		prog (displayLines ? line : noString);
+
+	return ! end;
 }
 
 
@@ -2281,34 +2428,33 @@ bool LineInput::nextLine ()
 // CharInput
 
 char CharInput::get ()
-{ 
-  ASSERT (is);  
+{
+  QC_ASSERT (is);
   
-  const char c = (char) is->get ();    
-  
-	eof = is->eof ();	
-  QC_ASSERT (eof == (c == (char) EOF));
+  const char c = (char) is->get ();
+  eof = is->eof ();
+
 	if (! eof)
-	  tp. inc (c == '\n');  // UNIX
-	ungot = false;	  
+	  tp. inc (c == '\n');  
+
+	ungot = false;
 
   if (tp. eol ())
     prog ();
-	
-	return c;
+    
+  return c;
 }
 
 
 
 void CharInput::unget ()
-{ 
+{
+  QC_ASSERT (is);
 	QC_ASSERT (! ungot);
-  QC_ASSERT (! eof);  
+  QC_ASSERT (! eof);
 
-  ASSERT (is);
-  is->unget ();   
+  is->unget ();    
   tp. dec ();
-
   ungot = true;
 }
 
@@ -2340,16 +2486,16 @@ void Token::readInput (CharInput &in,
 	ASSERT (empty ());
 
 
-  // Skip spaces
-	char c = '\0';
-	do { c = in. get (); }
-	  while (! in. eof && isSpace (c));
+  char c = '\0';
+	do 
+	  c = in. get (); 
+	while (! in. eof && isSpace (c));
 	if (in. eof)
-		return;  
-		
+		return;
+
 	tp = in. tp;
 
-  if (   c == '\'' 
+  if (   c == '\''
       || c == '\"'
      )
 	{
@@ -2357,8 +2503,8 @@ void Token::readInput (CharInput &in,
 		quote = c;
 		bool prevQuote = false;  // Valid if consecutiveQuotesInText
 		for (;;)
-		{ 
-			c = in. get (); 
+		{
+			c = in. get ();
 			if (in. eof && (! consecutiveQuotesInText || ! prevQuote))
 		    in. error ("Text is not finished: end of file", false);
 			if (in. tp. eol ())
@@ -2375,7 +2521,7 @@ void Token::readInput (CharInput &in,
   		      continue;
   		    }
   		  }
-  		  else 
+  		  else
   		    break;
   		}
 		  else
@@ -2387,10 +2533,12 @@ void Token::readInput (CharInput &in,
 			name += c;
 		}
 	}
-	else if (isDigit (c) || (negativeInteger && c == '-'))
+	else if (   isDigit (c) 
+	         || (negativeInteger && c == '-')
+	        )
 	{
 	  bool minusPossible = true;
-		while (   ! in. eof 
+		while (   ! in. eof
 		       && (   isDigit (c)
 		           || c == '.'
 		           || toUpper (c) == 'E'
@@ -2399,16 +2547,16 @@ void Token::readInput (CharInput &in,
 		           || isHex (c)
 		          )
 		      )
-		{ 
+		{
 			name += c;
-			c = in. get (); 
+			c = in. get ();
 			minusPossible = (toUpper (c) == 'E');
 		}
 		if (! in. eof)
 			in. unget ();
 	  if (name == "-")
 	    type = eDelimiter;
-	  else 
+	  else
 	  {
 	    type = eText;
 	    toNumberDate ();
@@ -2422,9 +2570,9 @@ void Token::readInput (CharInput &in,
 		type = eName;
 		dashInName = dashInName_arg;
 		while (! in. eof && (isLetter (c) || (dashInName && c == '-')))
-		{ 
+		{
 			name += c;
-			c = in. get (); 
+			c = in. get ();
 		}
 		if (! in. eof)
 			in. unget ();
@@ -2433,10 +2581,10 @@ void Token::readInput (CharInput &in,
 	{
 	  type = eDelimiter;
 		name = c;
-	}	
+	}
 	else
 	  in. error ("Unknown token starting with ASCII " + to_string ((int) c), false);
-	  	    
+	  
 	ASSERT (! empty ());
   qc ();
 
@@ -2459,16 +2607,16 @@ void Token::qc () const
   //QC_ASSERT (! contains (name, quote));
     QC_IMPLY (type != eDouble, decimals == 0);
   	switch (type)
-  	{ 
+  	{
   		case eName:      if (! isIdentifier (name, dashInName))
   		                   throw runtime_error ("Not an identifier: " + strQuote (name));
   		                 break;
   	  case eText:      break;
-  		case eInteger:   QC_ASSERT (name [0] == '-' || name [0] == '+' || isDigit (name [0])); 
+  		case eInteger:   QC_ASSERT (name [0] == '-' || name [0] == '+' || isDigit (name [0]));
                        break;
-  		case eDouble:    QC_ASSERT (name [0] == '-' || name [0] == '+' || isDigit (name [0]) || name [0] == '.'); 
+  		case eDouble:    QC_ASSERT (name [0] == '-' || name [0] == '+' || isDigit (name [0]) || name [0] == '.');
   		                 break;
-  		case eDelimiter: QC_ASSERT (name. size () == 1); 
+  		case eDelimiter: QC_ASSERT (name. size () == 1);
   		                 QC_ASSERT (Common_sp::isDelimiter (name [0]));
   		                 break;
   		case eDateTime:  break;
@@ -2479,30 +2627,30 @@ void Token::qc () const
 
 
 
-void Token::saveText (ostream &os) const 
-{ 
+void Token::saveText (ostream &os) const
+{
   if (empty ())
     return;
-    
+
   switch (type)
-	{ 
-	  case eName:      
-	  case eDateTime:  os << name; 
+	{
+	  case eName:
+	  case eDateTime:  os << name;
 	                   break;
 		case eText:      if (quote)
 		                   os << quote;
 		                 os << name;
 		                 if (quote)
-		                   os << quote; 
+		                   os << quote;
 		                 break;
-		case eInteger:   os << n;             
+		case eInteger:   os << n;
 		                 break;
-		case eDouble:    { 
-		                   const ONumber on (os, decimals, scientific); 
-		                   os << d; 
-		                 } 
+		case eDouble:    {
+		                   const ONumber on (os, decimals, scientific);
+		                   os << d;
+		                 }
 		                 break;
-		case eDelimiter: os << name;          
+		case eDelimiter: os << name;
 		                 break;
  		default: throw logic_error ("Token: Unknown type");
 	}
@@ -2514,14 +2662,14 @@ bool Token::operator< (const Token &other) const
 {
   LESS_PART (*this, other, type);
   switch (type)
-  { 
+  {
     case eName:
     case eText:
     case eDateTime:
     case eDelimiter: LESS_PART (*this, other, name); break;
-    case eInteger:   LESS_PART (*this, other, n);    break; 
+    case eInteger:   LESS_PART (*this, other, n);    break;
     case eDouble:    LESS_PART (*this, other, d);    break;
-  }  
+  }
   return false;
 }
 
@@ -2534,11 +2682,11 @@ void Token::toNumberDate ()
 	if (   type != eName
 	    && type != eText
 	   )
-	  return;	 
+	  return;
 	if (contains (name, ' '))
 	  return;
-	
-	{  
+
+	{
   	static const regex date_time_re {R"(\d\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d\d\d)"};   // Example: 2018-08-13T16:12:54.487
   	smatch sm;
   	if (regex_match (name, sm, date_time_re))
@@ -2546,18 +2694,18 @@ void Token::toNumberDate ()
   	  type = eDateTime;
   	  return;
   	}
-  }	
-	  
+  }
+
   try
   {
     if (isLeft (name, "0x"))
 	  {
- 		  n = (long long) std::stoull (name. substr (2), nullptr, 16); 
+ 		  n = (long long) std::stoull (name. substr (2), nullptr, 16);
    		type = eInteger;
     }
-    else if (   contains (name, '.') 
-    	       || contains (name, 'e') 
-    	       || contains (name, 'E') 
+    else if (   contains (name, '.')
+    	       || contains (name, 'e')
+    	       || contains (name, 'E')
     	      )
 	  {
 		  d = str2<double> (name);
@@ -2567,7 +2715,7 @@ void Token::toNumberDate ()
       if (pos != string::npos)
       {
         pos++;
-        while (   pos < name. size () 
+        while (   pos < name. size ()
                && isDigit (name [pos])
               )
         {
@@ -2592,7 +2740,7 @@ void Token::toNumberDate ()
 // TokenInput
 
 Token TokenInput::get ()
-{ 
+{
   const Token last_ (last);
   last = Token ();
   if (! last_. empty ())
@@ -2600,9 +2748,9 @@ Token TokenInput::get ()
     tp = last_. tp;
     return last_;
   }
-    
-  for (;;)  
-  { 
+
+  for (;;)
+  {
     Token t (ci, dashInName, consecutiveQuotesInText, negativeInteger);
     if (t. empty ())
       break;
@@ -2611,14 +2759,14 @@ Token TokenInput::get ()
       return t;
     ci. getLine ();
   }
-  
+
   return Token ();
 }
 
 
 
 Token TokenInput::getXmlText ()
-{ 
+{
   QC_ASSERT (last. empty ());
 
 
@@ -2629,9 +2777,9 @@ Token TokenInput::getXmlText ()
     size_t htmlTags = 0;
     bool prevSlash = false;
   	for (;;)
-  	{ 
+  	{
       // break
-  	  char c = ci. get (); 
+  	  char c = ci. get ();
   		if (ci. eof)
   	    ci. error ("XML text is not finished: end of file\n" + t. name, false);
   	  if (c == '<')
@@ -2644,8 +2792,8 @@ Token TokenInput::getXmlText ()
   	      else
   	        break;
   	    }
-  	    else if (   nextChar != '?' 
-  	             && nextChar != '!' 
+  	    else if (   nextChar != '?'
+  	             && nextChar != '!'
   	            )
   	      htmlTags++;
   	  }
@@ -2663,7 +2811,7 @@ Token TokenInput::getXmlText ()
         {
           if (ci. get () == 'x')
           {
-            static const string err (" of an escaped hexadecimal of XML text"); 
+            static const string err (" of an escaped hexadecimal of XML text");
             n = 0;
             size_t i = 0;
             for (;;)
@@ -2689,9 +2837,9 @@ Token TokenInput::getXmlText ()
             ci. unget ();
             const Token ampToken (get ());
             if (ampToken. type != Token::eInteger)
-              ci. error ("Number after XML &");
+              ci. error ("Number after XML '&'");
             if (ampToken. n < 0)
-              ci. error ("Character number after XML &");
+              ci. error ("Character number after XML '&'");
             n = (int) ampToken. n;
           }
         }
@@ -2706,9 +2854,9 @@ Token TokenInput::getXmlText ()
           else if (ampToken. isName ("gt"))
             n = '>';
           else if (ampToken. isName ("apos"))
-            n = '\''; 
+            n = '\'';
           else if (ampToken. isName ("quot"))
-            n = '\"'; 
+            n = '\"';
           else
             ci. error ("Unknown XML &-symbol: " + strQuote (ampToken. name), false);
         }
@@ -2717,6 +2865,10 @@ Token TokenInput::getXmlText ()
 
       // t.name
       QC_ASSERT (n > 0);
+    #if 1
+      // UTF=8
+      t. name += char (n);
+    #else
   	  if (nonPrintable (n))
   			t. name += nonPrintable2str ((char) n);
       else
@@ -2726,14 +2878,15 @@ Token TokenInput::getXmlText ()
         else
           t. name += "&#" + to_string (n) + ";";
       }
+    #endif
 
-  		prevSlash = (c == '/');		  
+  		prevSlash = (c == '/');
   	}
-  	
+
 
   	trim (t. name);
   	if (! t. name. empty ())
-      t. type = Token::eText;  
+      t. type = Token::eText;
     else
       { ASSERT (t. empty ()); }
   }
@@ -2741,7 +2894,7 @@ Token TokenInput::getXmlText ()
   {
     throw runtime_error ("Previous text:\n" + t. name + "\n" + e. what ());
   }
-	
+
 
   return t;
 }
@@ -2749,7 +2902,7 @@ Token TokenInput::getXmlText ()
 
 
 Token TokenInput::getXmlComment ()
-{ 
+{
   QC_ASSERT (last. empty ());
 
   // Embedded comments ??
@@ -2760,10 +2913,10 @@ Token TokenInput::getXmlComment ()
   Token t;
   t. tp = ci. tp;
   array<char,4> lastChars {{'-', '-', '\0', '\0'}};
-  size_t i = 2; 
+  size_t i = 2;
 	for (;;)
-	{ 
-	  char c = ci. get (); 
+	{
+	  char c = ci. get ();
 		if (ci. eof)
 	    ci. error ("XML comment is not finished: end of file", false);
 	  QC_ASSERT (c);
@@ -2778,87 +2931,87 @@ Token TokenInput::getXmlComment ()
         && lastChars [(i + 3) % 4] == '>'
        )
       break;
-      
+
     if (lastChars [i])
 		  t. name += lastChars [i];
 	}
-	
+
 	trim (t. name);
 	if (! t. name. empty ())
-    t. type = Token::eText;  
+    t. type = Token::eText;
   else
     { ASSERT (t. empty ()); }
-	
+
   return t;
 }
 
 
 
 Token TokenInput::getXmlProcessingInstruction ()
-{ 
+{
   QC_ASSERT (last. empty ());
-  
+
   // Embedded processing instructions ??
 
   Token t;
   t. tp = ci. tp;
 	for (;;)
-	{ 
-	  char c = ci. get (); 
+	{
+	  char c = ci. get ();
 		if (ci. eof)
 	    ci. error ("XML comment is not finished: end of file", false);
 	  QC_ASSERT (c);
 	  if (isSpace (c))
-	    c = ' ';	    
+	    c = ' ';
 	  if (c == '?')
 	    break;
     t. name += c;
 	}
 	get ('>');
-	
+
 	trim (t. name);
 	if (! t. name. empty ())
-    t. type = Token::eText;  
+    t. type = Token::eText;
   else
     { ASSERT (t. empty ()); }
-	
+
   return t;
 }
 
 
 
 Token TokenInput::getXmlMarkupDeclaration ()
-{ 
+{
   QC_ASSERT (last. empty ());
-  
+
   Token t;
   t. tp = ci. tp;
 	for (;;)
-	{ 
-	  char c = ci. get (); 
+	{
+	  char c = ci. get ();
 		if (ci. eof)
 	    ci. error ("XML comment is not finished: end of file", false);
 	  QC_ASSERT (c);
 	  if (isSpace (c))
-	    c = ' ';	    
+	    c = ' ';
 	  if (c == '>')
 	    break;
     t. name += c;
 	}
-	
+
 	trim (t. name);
 	if (! t. name. empty ())
-    t. type = Token::eText;  
+    t. type = Token::eText;
   else
     { ASSERT (t. empty ()); }
-	
+
   return t;
 }
 
 
 
-char TokenInput::getNextChar (bool unget) 
-{ 
+char TokenInput::getNextChar (bool unget)
+{
   QC_ASSERT (last. empty ());
 
 	char c = '\0';
@@ -2866,8 +3019,8 @@ char TokenInput::getNextChar (bool unget)
 	  while (! ci. eof && isSpace (c));
 
 	if (ci. eof)
-		return '\0';  
-		
+		return '\0';
+
   if (unget)
     ci. unget ();
   return c;
@@ -2903,8 +3056,9 @@ void BraceInput::skipComment ()
 
 // IFStream
 
-IFStream::IFStream (const string &pathName)
-{ 
+IFStream::IFStream (const string &pathName_arg)
+: pathName (pathName_arg)
+{
   switch (getFiletype (pathName, true))
   {
     case Filetype::none: throw runtime_error ("Cannot open " + shellQuote (pathName));
@@ -2926,10 +3080,10 @@ IFStream::IFStream (const string &pathName)
 void OFStream::open (const string &dirName,
 	                   const string &fileName,
 	                   const string &extension)
-{ 
+{
 	QC_ASSERT (! fileName. empty ());
 	QC_ASSERT (! is_open ());
-	
+
 #if 0
   if (! dirName. empty () && contains (fileName, '/'))
     throw runtime_error ("Slash in file name: " + strQuote (fileName));
@@ -2941,7 +3095,7 @@ void OFStream::open (const string &dirName,
 	pathName += fileName;
 	if (! extension. empty ())
 		pathName += "." + extension;
-	
+
   exceptions (std::ios::failbit | std::ios::badbit);  // In ifstream these flags collide with eofbit
 	try {	ofstream::open (pathName); }
     catch (const exception &e)
@@ -2959,22 +3113,22 @@ void OFStream::open (const string &dirName,
 // PairFile
 
 bool PairFile::next ()
-{ 
+{
   if (! f. nextLine ())
 	  return false;
-	  
+
   iss. reset (f. line);
   name2. clear ();
   iss >> name1 >> name2;
-  
+
   if (name2. empty ())
   	throw runtime_error (FUNC "No pair: " + strQuote (name1) + " - " + strQuote (name2));
   if (! sameAllowed && name1 == name2)
   	throw runtime_error (FUNC "Same name: " + name1);
-  	
+
   if (orderNames && name1 > name2)
   	swap (name1, name2);
-  	
+
   return true;
 }
 
@@ -2982,11 +3136,11 @@ bool PairFile::next ()
 
 
 // Csv
- 
+
 string Csv::getWord ()
-{ 
+{
   QC_ASSERT (goodPos ());
-  
+
   size_t start = pos;
   size_t stop = no_index;
   if (s [pos] == '\"')
@@ -2997,18 +3151,18 @@ string Csv::getWord ()
     ASSERT (s [pos] == '\"');
     stop = pos;
   }
-  
+
   findChar (',');
   if (stop == no_index)
     stop = pos;
   pos++;
-  
+
   return s. substr (start, stop - start);
 }
 
 
-  
-  
+
+
 StringVector csvLine2vec (const string &line)
 {
   StringVector words;  words. reserve (256);  // PAR
@@ -3030,17 +3184,17 @@ StringVector csvLine2vec (const string &line)
 
 Json::Json (JsonContainer* parent,
             const string& name)
-{ 
+{
   ASSERT (parent);
-  
+
   if (const JsonArray* jArray = parent->asJsonArray ())
   {
-    ASSERT (name. empty ());  
+    ASSERT (name. empty ());
     var_cast (jArray) -> data << this;
   }
   else if (const JsonMap* jMap = parent->asJsonMap ())
   {
-    ASSERT (! name. empty ());  
+    ASSERT (! name. empty ());
     if (contains (jMap->data, name))
       throw runtime_error (FUNC "Duplicate name in JSON map: " + strQuote (name));
     var_cast (jMap) -> data [name] = this;
@@ -3051,10 +3205,10 @@ Json::Json (JsonContainer* parent,
 
 
 string Json::toStr (const string& s)
-{ 
+{
   if (isNatural (s, false))
     return s;
-    
+
   // https://www.json.org/json-en.html
   string res ("\"");
   for (const char c : s)
@@ -3067,8 +3221,8 @@ string Json::toStr (const string& s)
       case '\t': res += "\\t"; break;
       default:   res += c;
     }
-  return res + "\""; 
-} 
+  return res + "\"";
+}
 
 
 
@@ -3113,7 +3267,7 @@ void Json::parse (CharInput& in,
 
 
 string Json::getString () const
-{ 
+{
   const auto* this_ = this;
   if (! this_ || asJsonNull ())
     throw logic_error ("undefined");
@@ -3125,7 +3279,7 @@ string Json::getString () const
 
 
 long long Json::getInt () const
-{ 
+{
   const auto* this_ = this;
   if (! this_ || asJsonNull ())
     throw logic_error ("undefined");
@@ -3137,7 +3291,7 @@ long long Json::getInt () const
 
 
 double Json::getDouble () const
-{ 
+{
   const auto* this_ = this;
   if (! this_)
     throw logic_error ("undefined");
@@ -3151,7 +3305,7 @@ double Json::getDouble () const
 
 
 bool Json::getBoolean () const
-{ 
+{
   const auto* this_ = this;
   if (! this_ || asJsonNull ())
     throw logic_error ("undefined");
@@ -3163,7 +3317,7 @@ bool Json::getBoolean () const
 
 
 const Json* Json::at (const string& name_arg) const
-{ 
+{
   const auto* this_ = this;
   if (! this_)
     throw logic_error ("undefined");
@@ -3177,7 +3331,7 @@ const Json* Json::at (const string& name_arg) const
 
 
 const Json* Json::at (size_t index) const
-{ 
+{
   const auto* this_ = this;
   if (! this_)
     throw logic_error ("undefined");
@@ -3191,12 +3345,12 @@ const Json* Json::at (size_t index) const
       return j->data [index];
   }
   throw logic_error ("Not a JsonArray");
-}        
+}
 
 
 
 size_t Json::getSize () const
-{ 
+{
   const auto* this_ = this;
   if (! this_)
     throw logic_error ("undefined");
@@ -3205,7 +3359,7 @@ size_t Json::getSize () const
   if (const JsonArray* j = asJsonArray ())
     return j->data. size ();
   throw logic_error ("Not a JsonArray");
-}        
+}
 
 
 
@@ -3237,7 +3391,7 @@ JsonArray::JsonArray (CharInput& in,
 
 
 void JsonArray::saveText (ostream& os) const
-{ 
+{
   os << "[";
   bool first = true;
   for (const Json* j : data)
@@ -3277,7 +3431,7 @@ JsonMap::JsonMap (const string &fName)
 void JsonMap::parse (CharInput& in)
 {
   ASSERT (data. empty ());
-  
+
   bool first = true;
   for (;;)
   {
@@ -3307,7 +3461,7 @@ void JsonMap::parse (CharInput& in)
 
 
 JsonMap::~JsonMap ()
-{ 
+{
   for (auto& it : data)
     delete it. second;
 }
@@ -3315,7 +3469,7 @@ JsonMap::~JsonMap ()
 
 
 void JsonMap::saveText (ostream& os) const
-{ 
+{
   os << "{";
   bool first = true;
   for (const auto& it : data)
@@ -3352,39 +3506,19 @@ size_t Offset::size = 0;
 FileItemGenerator::FileItemGenerator (size_t progress_displayPeriod,
                                       const string& fName_arg,
                                       bool tsv_arg)
-: ItemGenerator (0, progress_displayPeriod)
-, fName (fName_arg)
+: ItemGenerator (0, 0)
+, f (fName_arg, (uint) progress_displayPeriod)
 , tsv (tsv_arg)
-{ 
-  f. open (fName);
-  QC_ASSERT (f. good ()); 
-  
+{
+  f. displayLines = true;
   if (tsv)
   {
     string item;
     next (item);
-    ASSERT (prog. n == 1);
-    prog. n = 0;
+    ASSERT (getProg (). n == 1);
+    var_cast (getProg ()). reset ();
   }
 }
-
-
-
-bool FileItemGenerator::next (string &item)
-{ 
-  if (f. eof ())
-    return false;
-    
-	readLine (f, item);
-  if (! tsv)
-    trim (item);
-  if (item. empty () && f. eof ())
-    return false;
-
-  prog (item);
-    
-	return true;
-}    
 
 
 
@@ -3395,44 +3529,44 @@ bool FileItemGenerator::next (string &item)
 struct RawDirItemGenerator::Imp
 {
   DIR* dir {nullptr};
-  
-  
+
+
   explicit Imp (const string &dirName)
-    : dir (opendir (dirName. c_str ()))
+    : dir (fdopendir (open (dirName. c_str (), O_RDONLY | O_NONBLOCK | O_DIRECTORY)))  // was: opendir (dirName. c_str ())
     {
       if (! dir)
         throw runtime_error ("Cannot open directory " + strQuote (dirName));
     }
  ~Imp ()
-    {   
+    {
       closedir (dir);
     }
 };
 
 
 
-RawDirItemGenerator::RawDirItemGenerator (size_t progress_displayPeriod,
+RawDirItemGenerator::RawDirItemGenerator (uint progress_displayPeriod,
                                           const string& dirName_arg,
                                           bool large_arg)
 : ItemGenerator (0, progress_displayPeriod)
 , dirName (dirName_arg)
 , imp (new Imp (dirName_arg))
 , large (large_arg)
-{ 
+{
   trimSuffix (dirName,  "/");
 }
 
 
 
 RawDirItemGenerator::~RawDirItemGenerator ()
-{ 
-  delete imp; 
+{
+  delete imp;
 }
 
 
 
 bool RawDirItemGenerator::next (string &item)
-{ 
+{
   if (! large)
     return next_ (item, true);
 
@@ -3450,17 +3584,17 @@ bool RawDirItemGenerator::next (string &item)
       return true;
     dig. reset (nullptr);
   }
-}    
+}
 
 
 
 bool RawDirItemGenerator::next_ (string &item,
                                  bool report)
-{ 
+{
   ASSERT (imp);
   for (;;)
   {
-    if (const dirent* f = readdir (imp->dir))    
+    if (const dirent* f = readdir (imp->dir))
       item = std::move (string (f->d_name));
     else
       return false;
@@ -3475,7 +3609,7 @@ bool RawDirItemGenerator::next_ (string &item,
     prog (item);
 
 	return true;
-}    
+}
 
 
 
@@ -3485,10 +3619,10 @@ StringVector RawDirItemGenerator::toVector ()
   string s;
   while (next (s))
     vec << std::move (s);
-      
+
   vec. sort ();
   QC_ASSERT (vec. isUniq ());
-    
+
   return vec;
 }
 #endif
@@ -3499,7 +3633,7 @@ StringVector RawDirItemGenerator::toVector ()
 // SoftwareVersion
 
 SoftwareVersion::SoftwareVersion (const string &fName)
-{ 
+{
   StringVector vec (fName, (size_t) 1, true);
   if (vec. size () != 1)
     throw runtime_error ("Cannot read software version. One line is expected in the file: " + shellQuote (fName));
@@ -3510,7 +3644,7 @@ SoftwareVersion::SoftwareVersion (const string &fName)
 
 SoftwareVersion::SoftwareVersion (istream &is,
                                   bool minorOnly)
-{ 
+{
   string s;
   is >> s;
   init (std::move (s), minorOnly);
@@ -3520,28 +3654,28 @@ SoftwareVersion::SoftwareVersion (istream &is,
 
 void SoftwareVersion::init (string &&s,
                             bool minorOnly)
-{ 
-  try 
-  { 
+{
+  try
+  {
     major = str2<uint> (findSplit (s, '.'));
     if (minorOnly)
       minor = str2<uint> (s);
     else
-    { 
+    {
       minor = str2<uint> (findSplit (s, '.'));
       patch = str2<uint> (s);
     }
-  } 
-  catch (...) 
-  { 
-    throw runtime_error ("Cannot read software version"); 
+  }
+  catch (...)
+  {
+    throw runtime_error ("Cannot read software version");
   }
 }
 
 
 
 bool SoftwareVersion::operator< (const SoftwareVersion &other) const
-{ 
+{
   LESS_PART (*this, other, major);
   LESS_PART (*this, other, minor);
   LESS_PART (*this, other, patch);
@@ -3554,7 +3688,7 @@ bool SoftwareVersion::operator< (const SoftwareVersion &other) const
 // DataVersion
 
 DataVersion::DataVersion (const string &fName)
-{ 
+{
   StringVector vec (fName, (size_t) 1, true);
   if (vec. size () != 1)
     throw runtime_error ("Cannot read data version. One line is expected in the file: " + shellQuote (fName));
@@ -3564,7 +3698,7 @@ DataVersion::DataVersion (const string &fName)
 
 
 DataVersion::DataVersion (istream &is)
-{ 
+{
   string s;
   is >> s;
   init (std::move (s));
@@ -3573,24 +3707,24 @@ DataVersion::DataVersion (istream &is)
 
 
 void DataVersion::init (string &&s)
-{ 
+{
   try
-  { 
+  {
     year  = str2<uint> (findSplit (s, '-'));
     month = str2<uint> (findSplit (s, '-'));
     day   = str2<uint> (findSplit (s, '.'));
     num   = str2<uint> (s);
-  } 
-  catch (...) 
-  { 
-    throw runtime_error ("Cannot read data version"); 
+  }
+  catch (...)
+  {
+    throw runtime_error ("Cannot read data version");
   }
 }
 
 
 
 bool DataVersion::operator< (const DataVersion &other) const
-{ 
+{
   LESS_PART (*this, other, year);
   LESS_PART (*this, other, month);
   LESS_PART (*this, other, day);
@@ -3610,7 +3744,7 @@ Application::Arg::Arg (const string &name_arg,
 {
   trim (name);
   ASSERT (! name. empty ());
-  ASSERT (! contains (name, ' '));  
+  ASSERT (! contains (name, ' '));
   ASSERT (! contains (name, '='));
   ASSERT (! isLeft (name, "-"));
   ASSERT (! description. empty ());
@@ -3624,7 +3758,7 @@ void Application::Arg::qc () const
 {
   if (! qc_on)
   	return;
-  	
+
   QC_ASSERT (! name. empty ());
   QC_ASSERT (! description. empty ());
 }
@@ -3636,7 +3770,7 @@ void Application::Key::qc () const
   if (! qc_on)
   	return;
   Arg::qc ();
-  
+
   QC_IMPLY (app. gnu, name. size () > 1);
   QC_IMPLY (acronym, app. gnu);
   QC_ASSERT (isUpper (var));
@@ -3657,7 +3791,7 @@ void Application::Key::saveText (ostream &os) const
 	}
 	else
 	{
-	  os << name; 
+	  os << name;
 	  if (! flag)
 	  {
 	    os << ' ';
@@ -3688,16 +3822,19 @@ string Application::Key::getShortHelp () const
 
 
 
-void Application::addKey (const string &name, 
+void Application::addKey (const string &name,
                           const string &argDescription,
                           const string &defaultValue,
                           char acronym,
                           const string &var)
 {
-  ASSERT (! name. empty ());
-  ASSERT (! contains (name2arg, name));
+  if (name. empty ())
+  	throw logic_error ("Empty key argument name");
+  if (contains (name2arg, name))
+  	throw logic_error ("Duplicate key argument name " + strQuote (name));
   if (acronym && contains (char2arg, acronym))
-  	throw logic_error ("Duplicate key " + strQuote (string (1, acronym)));
+  	throw logic_error ("Duplicate key argument acronym " + strQuote (string (1, acronym)));
+
   keyArgs << Key (*this, name, argDescription, defaultValue, acronym, var);
   name2arg [name] = & keyArgs. back ();
   if (acronym)
@@ -3710,10 +3847,13 @@ void Application::addFlag (const string &name,
                            const string &argDescription,
                            char acronym)
 {
-  ASSERT (! name. empty ());
-  ASSERT (! contains (name2arg, name));
+  if (name. empty ())
+  	throw logic_error ("Empty flag name");
+  if (contains (name2arg, name))
+  	throw logic_error ("Duplicate flag name " + strQuote (name));
   if (acronym && contains (char2arg, acronym))
-  	throw logic_error ("Duplicate flag " + strQuote (string (1, acronym)));
+  	throw logic_error ("Duplicate flag acronym " + strQuote (string (1, acronym)));
+
   keyArgs << Key (*this, name, argDescription, acronym);
   name2arg [name] = & keyArgs. back ();
   if (acronym)
@@ -3725,8 +3865,13 @@ void Application::addFlag (const string &name,
 void Application::addPositional (const string &name,
                                  const string &argDescription)
 {
-  ASSERT (! contains (name2arg, name));
-  IMPLY (gnu, isUpper (name));
+  if (name. empty ())
+  	throw logic_error ("Empty positional argument name");
+  if (contains (name2arg, name))
+  	throw logic_error ("Duplicate positional argument name " + strQuote (name));
+  if (gnu && ! isUpper (name))
+  	throw logic_error ("GNU positional argument name is not uppercased: " + strQuote (name));
+
   positionalArgs << Positional (name, argDescription);
   name2arg [name] = & positionalArgs. back ();
 }
@@ -3737,13 +3882,13 @@ Application::Key* Application::getKey (const string &keyName) const
 {
   if (! contains (name2arg, keyName))
     throw runtime_error ("Unknown key: " + strQuote (keyName) + "\n\n" + getInstruction (false));
-    
+
   Key* key = nullptr;
-  if (const Arg* arg = findPtr (name2arg, keyName))  	
+  if (const Arg* arg = findPtr (name2arg, keyName))
     key = var_cast (arg->asKey ());
   if (! key)
     throw runtime_error (strQuote (keyName) + " is not a key\n\n" + getInstruction (false));
-    
+
   return key;
 }
 
@@ -3767,26 +3912,26 @@ void Application::setPositional (List<Positional>::iterator &posIt,
 
 void Application::setRequiredGroup (const string &keyName,
                                     const string &requiredGroup)
-{ 
+{
   ASSERT (! requiredGroup. empty ());
-	getKey (keyName) -> requiredGroup = requiredGroup; 
+	getKey (keyName) -> requiredGroup = requiredGroup;
 }
 
 
 
 void Application::addDefaultArgs ()
-{ 
+{
   if (gnu)
-	{ 
+	{
 	  if (threadsUsed)
 	    addKey ("threads", "Max. number of threads", "1", '\0', "THREADS");
 	  addFlag ("debug", "Integrity checks");
-    addKey ("log", "Error log file, appended, opened on application start", "", '\0', "LOG");
+    addKey ("log", "Error log file, appended, opened on application start. This option suppresses the deletion of the temporary files", "", '\0', "LOG");
     addFlag ("quiet", "Suppress messages to STDERR", 'q');
   }
 	else
-	{ 
-	  addFlag ("qc", "Integrity checks (quality control)");
+	{
+	  addFlag ("qc", "Additionally run quality control checks");
     addKey ("verbose", "Level of verbosity", "0");
     addFlag ("noprogress", "Turn off progress printout");
     addFlag ("profile", "Use chronometers to profile");
@@ -3807,14 +3952,14 @@ void Application::qc () const
 {
   if (! qc_on)
     return;
-  
+
   QC_ASSERT (! description. empty ());
   QC_ASSERT (! version. empty ());
   QC_IMPLY (! needsArg, positionalArgs. empty ());
-  
+
   for (const Positional& p : positionalArgs)
   	p. qc ();
-  	
+
   map<string,size_t> requiredGroups;
   string requiredGroup_prev;
   for (const Key& key : keyArgs)
@@ -3830,14 +3975,45 @@ void Application::qc () const
   for (const auto& it : requiredGroups)
   	QC_ASSERT (it. second > 1);
 }
-	
+
 
 
 string Application::getArg (const string &name) const
 {
-  if (contains (name2arg, name))  
+  if (contains (name2arg, name))
     return name2arg. at (name) -> value;
   throw logic_error ("Parameter " + strQuote (name) + " is not found");
+}
+
+
+
+streamsize Application::getMem (const string &name) const
+{
+  string s (getArg (name));
+  if (s. empty ())
+    throw runtime_error ("Empty memory size parameter " + strQuote (name));
+    
+  streamsize k = 1;
+  const char c = s [s. size () - 1];
+  if (! isDigit (c))
+  {
+    constexpr streamsize kilo = 1000;
+    switch (c)
+    {
+      case 'K': k = kilo; break;
+      case 'M': k = kilo * kilo; break;
+      case 'G': k = kilo * kilo * kilo; break;
+      default: throw runtime_error ("Unknown memory size " + strQuote (s));
+    }
+    s. erase (s. size () - 1);
+  }
+  ASSERT (k >= 1);
+  
+  streamsize n = 0;
+	if (! str2<streamsize> (s, n) || n <= 0)
+	  throw runtime_error ("Cannot convert " + strQuote (s) + " to positive number"); 
+	  
+	return n * k;
 }
 
 
@@ -3855,7 +4031,7 @@ bool Application::getFlag (const string &name) const
 
 string Application::key2shortHelp (const string &name) const
 {
-  if (! contains (name2arg, name))  
+  if (! contains (name2arg, name))
     throw logic_error ("Parameter " + strQuote (name) + " is not found");
   const Arg* arg = name2arg. at (name);
   ASSERT (arg);
@@ -3866,10 +4042,10 @@ string Application::key2shortHelp (const string &name) const
 
 
 
-void Application::initEnvironment () 
+void Application::initEnvironment ()
 {
   ASSERT (! programArgs. empty ());
-  
+
   // execDir, programName
 	execDir = getProgramDirName ();
 	if (execDir. empty ())
@@ -3883,7 +4059,7 @@ void Application::initEnvironment ()
   }
 
   string execDir_ (execDir);
-  trimSuffix (execDir_, "/");				
+  trimSuffix (execDir_, "/");
   for (Key& key : keyArgs)
     if (! key. flag)
       replaceStr (key. defaultValue, "$BASE", execDir_);
@@ -3895,7 +4071,7 @@ string Application::getInstruction (bool screen) const
 {
   string instr (description);
 
-  instr += "\n\n" + colorize ("USAGE", screen) + ":   " + programName; 
+  instr += "\n\n" + colorize ("USAGE", screen) + ":   " + programName;
 
   for (const Positional& p : positionalArgs)
     instr += " " + p. str ();
@@ -3911,7 +4087,7 @@ string Application::getInstruction (bool screen) const
   	else
   		if (requiredGroup_prev. empty ())
   			instr += " (";
-  		else 
+  		else
   		{
  			  instr += ") ";
   			if (! key. requiredGroup. empty ())
@@ -3926,14 +4102,14 @@ string Application::getInstruction (bool screen) const
   }
 	if (! requiredGroup_prev. empty ())
 		instr += ")";
-  
+
   instr += "\n" + colorize ("HELP", screen) + ":    " + programName + " " + ifS (gnu, "-") + "-" + helpS;
   if (gnu)
     instr += " or " + programName + " -" + helpS [0];
   instr += "\n" + colorize ("VERSION", screen) + ": " + programName + " " + ifS (gnu, "-") + "-" + versionS;
   if (gnu)
     instr += " or " + programName + " -" + versionS [0];
-    
+
   return instr;
 }
 
@@ -3943,7 +4119,7 @@ string Application::getDocumentation (bool screen) const
 {
   if (documentationUrl. empty ())
     return noString;
-  return "\n\n" + colorize ("DOCUMENTATION", screen) + "\n    See " + colorizeUrl (documentationUrl, screen) + " for full documentation";    
+  return "\n\n" + colorize ("DOCUMENTATION", screen) + "\n    See " + colorizeUrl (documentationUrl, screen) + " for full documentation";
 }
 
 
@@ -3983,32 +4159,32 @@ string Application::getHelp (bool screen) const
 	    	instr += par + "Default: " + key. defaultValue;
 	  }
 	}
-	
+
   return instr;
 }
 
 
 
-int Application::run (int argc, 
-                      const char* argv []) 
+int Application::run (int argc,
+                      const char* argv [])
 {
   ASSERT (programArgs. empty ());
-  
+
 
   addDefaultArgs ();
-    
-  
+
+
 	try
-  { 
+  {
   	// programArgs
-    for (int i = 0; i < argc; i++)  
+    for (int i = 0; i < argc; i++)
     {
     	// gnu: -abc --> -a -b -c ??
     	string key (argv [i]);
     	string value;
     	bool valueP = false;
-    	if (   i 
-    		  && ! key. empty () 
+    	if (   i
+    		  && ! key. empty ()
     		  && key [0] == '-'
     		 )
     	{
@@ -4025,8 +4201,8 @@ int Application::run (int argc,
 	      programArgs. push_back (value);
     }
     ASSERT (! programArgs. empty ());
-	  
-      
+
+
 		initEnvironment ();
 
 
@@ -4067,7 +4243,7 @@ int Application::run (int argc,
           	}
           	else
           	{
-          		if (s1. size () != 1) 
+          		if (s1. size () != 1)
                 throw runtime_error ("Single character is expected: " + strQuote (s1) + "\n\n" + getInstruction (false));
             }
           else
@@ -4075,7 +4251,7 @@ int Application::run (int argc,
 
           if (name == helpS || (name. empty () && c == helpS [0] && gnu))
           {
-            if (programArgs. size () > 2) 
+            if (programArgs. size () > 2)
               throw runtime_error ("Single keyword " + strQuote (helpS) + " is expected\n\n" + getInstruction (false));
             else
             {
@@ -4086,7 +4262,7 @@ int Application::run (int argc,
           }
           if (name == versionS || (name. empty () && c == versionS [0] && gnu))
           {
-            if (programArgs. size () > 2) 
+            if (programArgs. size () > 2)
               throw runtime_error ("Single keyword " + strQuote (versionS) + " is expected\n\n" + getInstruction (false));
             else
             {
@@ -4094,7 +4270,7 @@ int Application::run (int argc,
               return 0;
             }
           }
-          
+
           // key
           if (name. empty ())
           {
@@ -4102,16 +4278,16 @@ int Application::run (int argc,
 	          key = var_cast (findPtr (char2arg, c));
 	        }
           else
-          	if (const Arg* arg = findPtr (name2arg, name))					    
+          	if (const Arg* arg = findPtr (name2arg, name))
 					    key = var_cast (arg->asKey ());
-					    
+
 					if (key)
           {
 	          if (keysRead. contains (key))
 	            throw runtime_error ("Parameter " + strQuote (key->name) + " is used more than once");
 	          else
 	            keysRead << key;
-	            
+
 	          if (key->flag)
 	          {
 	            key->value = "true";
@@ -4136,13 +4312,13 @@ int Application::run (int argc,
 	      cout << getInstruction (screen) << getDocumentation (screen) << endl;
 	      return 1;
 	    }
-	    
+
 
 	    if (posIt != positionalArgs. end ())
 	      throw runtime_error ("Too few positional parameters\n\n" + getInstruction (false));
 	  }
-    
-    
+
+
     for (Key& key : keyArgs)
       if (! keysRead. contains (& key))
         key. value = key. defaultValue;
@@ -4167,14 +4343,14 @@ int Application::run (int argc,
 	    	if (requiredGroup2given [it. first]. empty ())
 	    		throw runtime_error ("One of required parameters is missing: " + it. second. toString (", "));
 	  }
-  
-  
+
+
     {
       string logFName (getArg ("log"));
     	ASSERT (! logPtr);
       if (! logFName. empty ())
       {
-    		logPtr = new ofstream (logFName, ios_base::app);    		  
+    		logPtr = new ofstream (logFName, ios_base::app);
     		*logPtr << endl << getNow () << endl << "$ " << getCommandLine () << endl;
       }
     }
@@ -4189,16 +4365,16 @@ int Application::run (int argc,
     {
 	  	if (getFlag ("qc"))
 	  		qc_on = true;
-	
+
 	  	if (getFlag ("noprogress"))
 	  		Progress::disable ();
 	  	if (getFlag ("profile"))
-	  		Chronometer::enabled = true;
-	  			
+	  		Chronometer_CPU::enabled = true;
+
 	  	seed_global = str2<ulong> (getArg ("seed"));
 	  	if (! seed_global)
 	  		throw runtime_error ("Seed cannot be 0");
-	  
+
 	  	jsonFName = getArg ("json");
 	  	ASSERT (! jRoot);
 	  	if (! jsonFName. empty ())
@@ -4206,36 +4382,36 @@ int Application::run (int argc,
 	  		new JsonMap ();
 	  	  ASSERT (jRoot);
 	  	}
-	  	
+
     #ifndef _MSC_VER
 	  	sigpipe = getFlag ("sigpipe");
     #endif
 	  }
-  
 
-    ASSERT (threads_max == 1);	
+
+    ASSERT (threads_max == 1);
     if (threadsUsed)
     {
     	threads_max = str2<size_t> (getArg ("threads"));
     	if (! threads_max)
-    		throw runtime_error ("Number of threads cannot be 0");	
-    	if (threads_max > 1 && Chronometer::enabled)
+    		throw runtime_error ("Number of threads cannot be 0");
+    	if (threads_max > 1 && Chronometer_CPU::enabled)
     		throw runtime_error ("Cannot profile with threads");
     }
 
 
-  	const Verbose vrb (gnu 
+  	const Verbose vrb (gnu
   	                     ? getFlag ("quiet")
   	                       ? -1
-  	                       : 0 
+  	                       : 0
   	                     : str2<int> (getArg ("verbose"))
   	                   );
-	  	
+
 		initVar ();
 		qc ();
   	body ();
 
-  
+
   	if (! jsonFName. empty ())
   	{
   	  ASSERT (jRoot);
@@ -4249,7 +4425,7 @@ int Application::run (int argc,
   catch (const std::overflow_error  &e)  { errorExitStr (string ("Overflow error: ")  + e. what ()); }
   catch (const std::underflow_error &e)  { errorExitStr (string ("Underflow error: ") + e. what ()); }
   catch (const std::system_error    &e)  { errorExitStr (string ("System error: ")    + e. what ()); }
-  catch (const std::runtime_error   &e)  
+  catch (const std::runtime_error   &e)
     {
       beep ();
       ostream* os = logPtr ? logPtr : & cerr;
@@ -4279,14 +4455,14 @@ ShellApplication::~ShellApplication ()
   if (startTime)
   {
     const time_t endTime = time (NULL);
-    const OColor oc (cerr, Chronometer_OnePass::color, false, ! stderr. quiet);  
+    const OColor oc (cerr, Chronometer_Wallclock_OnePass::color, false, ! stderr. quiet);
     stderr << programName << " took " << endTime - startTime << " seconds to complete\n";
   }
 }
 
 
 
-void ShellApplication::initEnvironment () 
+void ShellApplication::initEnvironment ()
 {
   ASSERT (tmp. empty ());
   Application::initEnvironment ();
@@ -4294,16 +4470,16 @@ void ShellApplication::initEnvironment ()
 
 
 
-void ShellApplication::initVar () 
+void ShellApplication::initVar ()
 {
-  ASSERT (tmp. empty ());  
+  ASSERT (tmp. empty ());
   if (useTmp)
     tmp = makeTempDir ();
-  
+
   stderr. quiet = getQuiet ();
 
   startTime = time (NULL);
-  stderr << "Running: " << colorize_raw (getCommandLine (), Color::yellow, false, ! isRedirected (cerr)) << '\n';  
+  stderr << "Running: " << colorize_raw (getCommandLine (), Color::yellow, false, ! isRedirected (cerr)) << '\n';
 
   // threads_max
   if (threadsUsed)
@@ -4320,7 +4496,7 @@ void ShellApplication::initVar ()
 
 
 
-string ShellApplication::getHelp (bool screen) const 
+string ShellApplication::getHelp (bool screen) const
 {
   string help (Application::getHelp (screen));
   if (useTmp)
@@ -4344,7 +4520,7 @@ void ShellApplication::findProg (const string &progName) const
 	ASSERT (! progName. empty ());
 	ASSERT (! contains (progName, '/'));
 	ASSERT (isDirName (execDir));
-	
+
 	string dir;
 	if (! find (prog2dir, progName, dir))
 	{
@@ -4352,11 +4528,11 @@ void ShellApplication::findProg (const string &progName) const
 		        ? execDir
 		        : which (progName);
 	  if (dir. empty ())
-	    throw runtime_error ("Binary " + shellQuote (progName) + " is not found.\nPlease make sure that " 
+	    throw runtime_error ("Binary " + shellQuote (progName) + " is not found.\nPlease make sure that "
 	                         + shellQuote (progName) + " is in the same directory as " + shellQuote (Common_sp::programName) + " or is in your $PATH.");;
 	  prog2dir [progName] = dir;
 	}
-	  
+
 	ASSERT (isDirName (dir));
 }
 
@@ -4384,7 +4560,7 @@ string ShellApplication::exec2str (const string &cmd,
   const StringVector vec (out, (size_t) 1, false);
   if (vec. size () != 1)
     throw runtime_error (cmd + "\nOne line is expected");
-  return vec [0];  
+  return vec [0];
 }
 
 
@@ -4396,12 +4572,12 @@ string ShellApplication::uncompress (const string &quotedFName,
   const string res (shellQuote (tmp + "/" + suffix));
   QC_ASSERT (quotedFName != res);
   const string s (unQuote (quotedFName));
-  if (isRight (s, ".gz"))  
+  if (isRight (s, ".gz"))
   {
     exec ("gunzip -c " + quotedFName + " > " + res);
     return res;
   }
-  return quotedFName;  
+  return quotedFName;
 }
 
 
@@ -4414,7 +4590,7 @@ string ShellApplication::getBlastThreadsParam (const string &blast,
   const size_t t = min (threads_max, threads_max_max);
   if (t <= 1)  // One thread is main
     return noString;
-  
+
 	bool num_threadsP = false;
 	bool mt_modeP = false;
 	{
@@ -4430,12 +4606,12 @@ string ShellApplication::getBlastThreadsParam (const string &blast,
         mt_modeP = true;
     }
   }
-  
+
   if (! num_threadsP)
     return noString;
-  
+
   string s ("  -num_threads " + to_string (t));
-  
+
   bool mt_mode_works = true;
 #ifdef __APPLE__
   {
@@ -4453,10 +4629,10 @@ string ShellApplication::getBlastThreadsParam (const string &blast,
         Istringstream iss;
         iss. reset (f. line. substr (prefix. size ()));
         const SoftwareVersion v (iss);
-      //PRINT (v);  
+      //PRINT (v);
         iss. reset ("2.13.0");  // PD-4560
         const SoftwareVersion threshold (iss);;
-      //PRINT (threshold);  
+      //PRINT (threshold);
         mt_mode_works = (threshold <= v);
       }
       break;
@@ -4464,9 +4640,9 @@ string ShellApplication::getBlastThreadsParam (const string &blast,
   }
 #endif
 
-  if (mt_modeP && mt_mode_works)  
+  if (mt_modeP && mt_mode_works)
     s += "  -mt_mode 1";
-    
+
   return s;
 }
 #endif   // _MSC_VER

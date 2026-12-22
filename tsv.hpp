@@ -46,6 +46,17 @@ namespace Common_sp
 
 
 
+inline string str2field (const string &s)
+  { string s1 (s);
+    replace (s1, '\t', ' ');
+    replace (s1, '\n', ' ');
+    replace (s1, '\r', ' ');
+    trim (s1);
+    return s1;
+  }
+
+
+
 struct Date : Root
 {
   enum Format {fmt_Year, fmt_YMD, fmt_None};  // not complete list ??
@@ -152,20 +163,7 @@ struct TextTable : Named
            << '\t' << (null ? "null" : "not null"); 
       }
       
-    void saveSql (ostream& os) const 
-      { os << name << ' ';
-        if (numeric)
-        { if (scientific)
-            os << "float";
-          else
-            os << "numeric(" << len_max << ',' << decimals << ")";
-        }
-        else
-          os << "varchar(" << len_max << ")";
-        if (! null)
-          os << " not null"; 
-        os << endl;
-      }
+    void saveSql (ostream& os) const;
   };
   Vector<Header> header;
     // Header::name's are unique
@@ -201,6 +199,7 @@ struct TextTable : Named
     // Rows where number of columns < header size are added empty values
   static constexpr const char* syn_format {"Column synonyms file with the format: {<main synonym> <eol> {<synonym> <eol>}* {<eol>|<eof>}}*"};
   TextTable () = default;
+  TextTable (const TextTable &other) = default;
   TextTable (bool pound_arg,
              const Vector<Header> &header_arg)
     : pound (pound_arg)
@@ -244,6 +243,13 @@ public:
                         const string &columnName_to)
     { duplicateColumn (columnName_from, columnName_to);
       columnName_from = columnName_to;
+    }
+  void null2str (const string &str)
+    { if (! str. empty ())
+        for (StringVector& row : rows)
+          for (string &s : row)
+            if (s. empty ())
+              s = str;
     }
   ColNum findDate (Date::Format &fmt) const;
     // Date column is not empty and has the same format fmt in all rows
@@ -299,7 +305,7 @@ public:
   struct Key
   {
     const Vector<ColNum> colNums;
-    unordered_map<StringVector,RowNum,StringVector::Hasher> data;
+    HashMap<StringVector,RowNum> data;
 
     Key (const TextTable &tab,
          const StringVector &columns);
@@ -316,7 +322,7 @@ public:
   struct Index
   {
     const Vector<ColNum> colNums;
-    unordered_map<StringVector,Vector<RowNum>,StringVector::Hasher> data;
+    HashMap<StringVector,Vector<RowNum>> data;
 
     Index (const TextTable &tab,
            const StringVector &columns);
@@ -342,6 +348,7 @@ private:
   size_t fields {0};
 public:
   bool usePound {true};
+  bool flushP {false};
   
   
   explicit TsvOut (ostream* os_arg,
@@ -351,11 +358,6 @@ public:
 	  , on (os_arg ? new ONumber (*os_arg, precision, scientific) : nullptr)
 	  {}
 	  // !os_arg <=> disabled
-  explicit TsvOut (ostream &os_arg,
-                   streamsize precision = 6,
-	                 bool scientific = false)
-	  : TsvOut (& os_arg, precision, scientific)
-	  {}
  ~TsvOut ()
     { if (fields)
         errorExitStr ("TsvOut: unfinished line with " + to_string (fields) + " fields"); 
@@ -386,7 +388,10 @@ public:
   void newLn ()
     { if (! os)
         return;
-      *os << endl;
+      if (flushP)
+        *os << endl;
+      else
+        *os << '\n';
       if (! lines)
         fields_max = fields;
       lines++;

@@ -131,6 +131,27 @@ void TextTable::Header::qc () const
 
 
 
+void TextTable::Header::saveSql (ostream& os) const 
+{ 
+  string name_ (name);
+  replace (name_, ' ' ,'_');
+  replaceStr (name_, "%", "Percent");
+  os << name_ << ' ';
+  if (numeric)
+  { 
+    if (scientific)
+      os << "float";
+    else
+      os << "numeric(" << max<size_t> (1, len_max) << ',' << decimals << ")";
+  }
+  else
+    os << "varchar(" << max<size_t> (1, len_max) << ")";
+  if (! null)
+    os << " not null"; 
+  os << '\n';
+}
+
+
 TextTable::TextTable (const string &tableFName,
                       const string &columnSynonymsFName,
                       bool headerP,
@@ -249,7 +270,7 @@ void TextTable::setHeader ()
       string field (row [i]);
       trim (field);
       Header& h = header [i];
-      if (field. empty ())
+      if (strNull (field))
       {
         h. null = true;
         continue;
@@ -257,8 +278,6 @@ void TextTable::setHeader ()
       maximize (h. len_max, field. size ());
       if (h. choices. size () <= Header::choices_max)
         h. choices << field;
-      if (strNull (field))
-        continue;
       if (! h. numeric)
         continue;
       {
@@ -273,9 +292,10 @@ void TextTable::setHeader ()
       }
       if (h. numeric)
       {
+        bool numberP = false;
         bool hasPoint = false;
         streamsize decimals = 0;
-        if (getScientific (field, hasPoint, decimals))
+        if (getScientific (field, numberP, hasPoint, decimals))
           h. scientific = true;
         maximize<streamsize> (h. decimals, decimals);
       }
@@ -293,9 +313,10 @@ void TextTable::setHeader ()
         continue;
       if (! h. numeric)
         continue;
+      bool numberP = false;
       bool hasPoint = false;
       streamsize decimals = 0;
-      getScientific (field, hasPoint, decimals);
+      getScientific (field, numberP, hasPoint, decimals);
       maximize (h. len_max, field. size () + (size_t) (h. decimals - decimals) + (! hasPoint));
     }
 }
@@ -580,7 +601,6 @@ void TextTable::deredundify (const StringVector &equivCols,
           {
             bool stop = false;
             FOR_START (RowNum, l, k + 1, j + 1)
-            {
               if (! toDelete [l])
               {
                 // Compare rows[k] and rows[l]
@@ -593,19 +613,14 @@ void TextTable::deredundify (const StringVector &equivCols,
                   break;
                 }
               }
-              if (stop)
-                break;
-            }
+            if (stop)
+              break;
           }
       }
     }
   }
   
-  size_t n = 0;
-  for (const bool b : toDelete)
-    if (b)
-      n++;
-  if (n)
+  if (exists (toDelete))
   {
     Vector<StringVector> rows_new;  rows_new. reserve (rows. size ());
     FFOR (RowNum, i, rows. size ())

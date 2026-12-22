@@ -49,22 +49,6 @@ namespace Common_sp
 
 // DiGraph::Node
 
-void DiGraph::Node::attach (DiGraph &graph_arg)
-{
-  ASSERT (! graph);
-#ifndef NDEBUG
-	for (const bool b : {false, true})
-	  ASSERT (arcs [b]. empty ());
-#endif
-  
-  graph = & graph_arg;
-  graph_arg. nodes << this;
-  graphIt = graph_arg. nodes. end (); 
-  graphIt--;
-}
-
- 
-
 DiGraph::Node::~Node ()
 {
 	for (const bool b : {false, true})
@@ -81,8 +65,11 @@ void DiGraph::Node::qc () const
     return;
   Root::qc ();
     
-  QC_IMPLY (graph, *graphIt == this);
-  if (! graph)
+  if (graph)
+  {
+    QC_ASSERT (*graphIt == this);
+  }
+  else
   	for (const bool b : {false, true})
   	  { QC_ASSERT (arcs [b]. empty ()); }
 }
@@ -115,8 +102,40 @@ void DiGraph::Node::saveText (ostream &os) const
 
  
 
-bool DiGraph::Node::isIncident (const DiGraph::Node* n,
-                                bool out) const
+void DiGraph::Node::attach (DiGraph &graph_arg,
+                            bool qc_arcs)
+{
+  ASSERT (! graph);
+
+  if (qc_on && qc_arcs)
+   	for (const bool b : {false, true})
+	    QC_ASSERT (arcs [b]. empty ());
+  
+  graph = & graph_arg;
+  graph_arg. nodes << this;
+  graphIt = graph_arg. nodes. end (); 
+  graphIt--;
+}
+
+ 
+
+void DiGraph::Node::detach (bool qc_arcs)
+{
+  ASSERT (graph);
+
+  if (qc_on && qc_arcs)
+  	for (const bool b : {false, true})
+  	  QC_ASSERT (arcs [b]. empty ());
+
+  var_cast (graph) -> nodes. erase (graphIt);  
+  graphIt = var_cast (graph) -> nodes. end (); 
+  graph = nullptr;
+}
+
+
+
+const DiGraph::Arc* DiGraph::Node::incident (const DiGraph::Node* n,
+                                             bool out) const
 {
 	ASSERT (n);
 	ASSERT (graph);
@@ -124,8 +143,8 @@ bool DiGraph::Node::isIncident (const DiGraph::Node* n,
 
   for (const Arc* arc : arcs [out])
     if (arc->node [out] == n)
-    	return true;
-  return false;
+    	return arc;
+  return nullptr;
 }
 
 
@@ -297,20 +316,6 @@ void DiGraph::Node::isolate ()
 
 
 
-void DiGraph::Node::detach ()
-{
-  ASSERT (graph);
-#ifndef NDEBUG
-	for (const bool b : {false, true})
-	  ASSERT (arcs [b]. empty ());
-#endif
-  var_cast (graph) -> nodes. erase (graphIt);  
-  graphIt = var_cast (graph) -> nodes. end (); 
-  graph = nullptr;
-}
-
-
-
 DiGraph::Node* DiGraph::Node::copyGraph (bool out,
                                          Node2Node &node2node) const
 {
@@ -342,11 +347,9 @@ void DiGraph::Arc::attach (Node* start,
   ASSERT (end);
   ASSERT (start->graph);
   ASSERT (start->graph == end->graph);
-  ASSERT (! node [false]);
-  ASSERT (! node [true]);
 
-  node [false] = start;
-  node [true]  = end;
+  ASSIGN_PTR (node [false], start);
+  ASSIGN_PTR (node [true], end);
 
 	for (const bool b : {false, true})
   {
@@ -366,6 +369,20 @@ DiGraph::Arc::~Arc ()
 }
 
  
+
+void DiGraph::Arc::qc () const
+{
+  if (! qc_on)
+    return;
+  Root::qc ();
+      
+  QC_ASSERT (node [false]);
+  QC_ASSERT (node [true]);
+  QC_ASSERT (node [false] -> graph);
+  QC_ASSERT (node [false] -> graph == node [true] -> graph);
+}
+
+
 
 void DiGraph::Arc::setNode (Node* newNode,
                             bool out)
@@ -579,7 +596,9 @@ void DiGraph::borrowArcs (const Node2Node &other2this,
     const VectorPtr<Node> otherNeighborhood (other->getNeighborhood (true));
     for (const Node* otherNeighbor : otherNeighborhood)
       if (const Node* to = findPtr (other2this, otherNeighbor))
-        if (parallelAllowed || ! from->isIncident (to, true))
+        if (   parallelAllowed 
+            || ! from->incident (to, true)
+           )
           new Arc ( var_cast (from)
                   , var_cast (to)
                   );
@@ -1101,10 +1120,7 @@ const Tree::TreeNode* Tree::TreeNode::getOtherChild (const TreeNode* child) cons
 	{
 		const TreeNode* n = static_cast <TreeNode*> (arc->node [false]);
 	  if (n != child)
-	  {
-	  	ASSERT (! otherChild);
-	  	otherChild = n;
-	  }
+	  	ASSIGN_PTR (otherChild, n);
 	}
   return otherChild;
 }
@@ -1800,7 +1816,9 @@ VectorPtr<Tree::TreeNode>& Tree::getPath (const TreeNode* n1,
   }
   
   const TreeNode* n1_init = n1;
+//const TreeNode* n2_init = n2;   
   
+  // vec1[]
 	while (n1 != ca && n1 != n2)
 	{
 	  ASSERT (n1);
@@ -1812,8 +1830,9 @@ VectorPtr<Tree::TreeNode>& Tree::getPath (const TreeNode* n1,
     lca = n2;
 		return vec1;
   }
-
+  IMPLY (! n1, ! ca);
   
+  // vec2[]
 	while (n2 != ca && n2 != n1_init)
 	{
 	  ASSERT (n2);
@@ -1825,6 +1844,7 @@ VectorPtr<Tree::TreeNode>& Tree::getPath (const TreeNode* n1,
     lca = n1_init;
 		return vec2;
   }
+  IMPLY (! n2, ! ca);
 
 	ASSERT (! vec1. empty ());
 	ASSERT (! vec2. empty ());
@@ -1842,6 +1862,9 @@ VectorPtr<Tree::TreeNode>& Tree::getPath (const TreeNode* n1,
 		i1--;
 		i2--;
 	}
+	ASSERT (! vec1. empty ());
+	ASSERT (! vec2. empty ());
+	
 	if (vec1. size () < vec2. size ())
 	{
 	  CONST_ITER_REV (VectorPtr<TreeNode>, it, vec1)
@@ -2112,55 +2135,6 @@ bool Tree::strictlyLess_std (const DiGraph::Node* a,
   return false;
 }
 
-
-
-
-// TopologicalSort
-
-TopologicalSort::TopologicalSort (DiGraph &graph_arg,
-                                  bool out_arg)
-: graph (graph_arg)
-, out (out_arg)
-{ 
-	order. reserve (graph. nodes. size ());
-	for (DiGraph::Node* node : graph. nodes)
-	{
-	  for (Iter<List<DiGraph::Arc*>> iter (node->arcs [! out]); iter. next (); )
-	    if ((*iter) -> selfLoop ())
-	      delete *iter;  		
-    if (node->arcs [! out]. empty ())
-    	order << node;
-  }
-}
-
-
-
-const DiGraph::Node* TopologicalSort::getFront ()
-{	
-	ASSERT (index <= order. size ());	
-	if (index == order. size ())
-		return nullptr;
-		
-	const DiGraph::Node* n = order [index];
-	ASSERT (n);
-	ASSERT (n->arcs [! out]. empty ());
-	VectorPtr<DiGraph::Node> add;
-  for (const DiGraph::Arc* arc : n->arcs [out])
-  {
-  	const DiGraph::Node* next = arc->node [out];
-  	ASSERT (next);
-  	ASSERT (! next->arcs [! out]. empty ());
-  	if (! next->isIncidentExcept (n, ! out))
-  		if (! add. contains (next))
-  		  add << next;
-  }
-  order << add;
-  add. clear ();
-	var_cast (n) -> isolate ();
-	index++;
-	
-	return n;
-}
 
 
 }
